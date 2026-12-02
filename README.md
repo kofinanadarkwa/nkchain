@@ -4,7 +4,7 @@ NKChain is a Python-based cryptocurrency settlement and double-entry ledger syst
 
 ## Current Status
 
-**As of 26/09/2026** — Part 1: Double-Entry Core and Settlement Engine (completed)
+**As of 26/09/2026** — Double-Entry Core and Settlement Engine (completed)
 
 - **FastAPI Application and Endpoints**: API routes for managing users, wallets, and processing transfers.
   
