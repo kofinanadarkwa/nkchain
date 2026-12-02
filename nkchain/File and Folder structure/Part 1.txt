@@ -34,7 +34,7 @@ nkchain/
 │   │
 │   └── database/
 │       ├── __init__.py
-│       ├── connection.py
+│       └── connection.py
 │       
 │
 ├── tests/
