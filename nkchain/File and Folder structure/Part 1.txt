@@ -16,9 +16,10 @@ Nkchain/
 │   │   ├── __init__.py
 │   │   ├── user.py
 │   │   ├── wallet.py
-│   │   ├── account.py
-│   │   ├── ledger_transaction.py
-│   │   └── ledger_entry.py
+│   │   └── ledger/
+│   │	      ├── __init__.py
+│   │       ├── entry.py
+│   │       └── transaction.py
 │   │
 │   ├── schemas/
 │   │   ├── __init__.py
@@ -34,16 +35,17 @@ Nkchain/
 │   │
 │   └── database/
 │       ├── __init__.py
-│       └── connection.py
-│       
+│       ├── connection.py
+│       └── test_connection.py
 │
 ├── tests/
+│   ├── conftest.py
 │   ├── test_users.py
 │   ├── test_wallets.py
 │   ├── test_ledger.py
 │   └── test_transfers.py
 │
-|
+├── .env
 ├── .gitignore
 ├── requirements.txt
 ├── docker-compose.yml
