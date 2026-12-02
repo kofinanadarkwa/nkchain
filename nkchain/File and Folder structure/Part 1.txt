@@ -2,7 +2,7 @@ created on 18/09/2026:
 
 Nkchain/
 │
-├── app/
+├── app/                          # Backend application
 │   ├── __init__.py
 │   ├── main.py
 │   │
@@ -12,12 +12,17 @@ Nkchain/
 │   │   ├── wallets.py
 │   │   └── transfers.py
 │   │
+│   ├── database/
+│   │   ├── __init__.py
+│   │   ├── connection.py
+│   │   └── test_connection.py
+│   │
 │   ├── models/
 │   │   ├── __init__.py
 │   │   ├── user.py
 │   │   ├── wallet.py
 │   │   └── ledger/
-│   │	      ├── __init__.py
+│   │       ├── __init__.py
 │   │       ├── entry.py
 │   │       └── transaction.py
 │   │
@@ -27,18 +32,21 @@ Nkchain/
 │   │   ├── wallet.py
 │   │   └── transfer.py
 │   │
-│   ├── services/
-│   │   ├── __init__.py
-│   │   ├── wallet_service.py
-│   │   ├── ledger_service.py
-│   │   └── transfer_service.py
-│   │
-│   └── database/
+│   └── services/
 │       ├── __init__.py
-│       ├── connection.py
-│       └── test_connection.py
+│       ├── ledger_service.py
+│       ├── wallet_service.py
+│       └── transfer_service.py
 │
-├── tests/
+├── client/                       # Frontend client
+│   ├── __init__.py
+│   ├── main.py
+│   ├── api_client.py
+│   ├── display.py
+│   └── config.py
+│
+├── tests/                        # Backend tests
+│   ├── __init__.py
 │   ├── conftest.py
 │   ├── test_users.py
 │   ├── test_wallets.py
@@ -48,9 +56,7 @@ Nkchain/
 ├── .env
 ├── .gitignore
 ├── requirements.txt
-├── docker-compose.yml
 └── README.md
-
 
 Part 1 was finished on 26/09/2026
 
