@@ -56,14 +56,14 @@ cp .env.example .env       # macOS/Linux
 Complete any required database initialization or migrations before running the application.
 ```
 
+## For setting up the client
 ```
-For setting up the client:
-#On windows:
+On windows:
 Open up a separate CLI terminal and change to project directory.
 
 Activate the python virtual environment using venv\Scripts\activate.
 
-Run python -m client.main
+Run python -m client.main in the terminal.
 ```
 
 ## Running Tests
