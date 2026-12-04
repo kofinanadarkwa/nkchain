@@ -28,7 +28,7 @@ NKChain is a Python-based cryptocurrency settlement and double-entry ledger syst
 - Python 3.14
 - PostgreSQL
 
-## Setup
+## Backend Setup
 
 ```bash
 # clone the repo
@@ -56,7 +56,7 @@ cp .env.example .env       # macOS/Linux
 Complete any required database initialization or migrations before running the application.
 ```
 
-## For setting up the client
+## Client Setup
 ```
 On windows:
 Open up a separate CLI terminal and change to project directory.
