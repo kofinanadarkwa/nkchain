@@ -90,9 +90,9 @@ Update `.env` with your PostgreSQL connection details.
 ## Client Setup
 ```
 On windows:
-Open up a separate CLI terminal and change to project directory.
+Open up a separate CLI terminal and change to root project directory.
 
-Activate the python virtual environment using venv\Scripts\activate.
+Activate the same python virtual environment as the backend using venv\Scripts\activate.(Don't create a new virtual enviroment)
 
 Run python -m client.main in the terminal.
 ```
