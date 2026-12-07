@@ -10,7 +10,7 @@ NKChain is a Python-based cryptocurrency settlement and double-entry ledger syst
   
 - **Double-Entry Ledger Engine**: Every transaction, without exception, creates matching debits and credits.
   
-- **The Ledger as Source of Truth**: Wallet balances are calculated dynamically from immutable ledger entries.
+- **The Ledger as Source of Truth**: Wallet balances are calculated continuously from immutable ledger entries.
   
 - **Financial Integrity Safeguards**:
   - Pre-transfer balance checks prevent overdraws.
