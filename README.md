@@ -23,6 +23,15 @@ NKChain is a Python-based cryptocurrency settlement and double-entry ledger syst
     
 - **Test Suite**: Automated tests using `pytest`, covering double-entry balance equality, rollback guarantees, insufficient funds, idempotency, and API integration.
 
+## Architecture
+
+NKChain separates API handling, financial business logic, and persistent data storage.
+
+- **API Layer:** FastAPI endpoints handle requests involving users, wallets, and transfers.
+- **Ledger Service:** Contains the core transfer-processing and accounting logic.
+- **Database Layer:** PostgreSQL stores application records and ledger entries.
+- **Ledger-Based Balance Calculation:** Account balances are derived from recorded ledger activity.
+
 ## Requirements
 
 - Python 3.14
