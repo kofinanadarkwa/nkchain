@@ -84,16 +84,16 @@ copy .env.example .env
 # macOS / Linux
 cp .env.example .env
 ```
-# to start the uvicorn server
+## to start the uvicorn server
 run this in the project root directory: uvicorn app.main:app --reload
 
-# verify that the uvicorn server works
+## verify that the uvicorn server works
 Open your browser:
 - API: http://127.0.0.1:8000
 - Interactive API documentation: http://127.0.0.1:8000/docs
 - Health check: http://127.0.0.1:8000/health
 
-# to stop the uvicorn server
+## to stop the uvicorn server
 Ctrl + C
 
 Update `.env` with your PostgreSQL connection details.
