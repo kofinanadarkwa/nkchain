@@ -16,7 +16,6 @@ from app.models.user import User
 from app.models.wallet import Wallet
 from app.models.ledger.entry import LedgerEntry
 from app.models.ledger.transaction import LedgerTransaction
-from app.services.ledger_service import create_transfer
 
 
 from app.services.ledger_service import(
