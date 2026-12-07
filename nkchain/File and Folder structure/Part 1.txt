@@ -5,11 +5,12 @@ Nkchain/
 ├── app/                          # Backend application
 │   ├── __init__.py
 │   ├── main.py
+│   ├── assets.py
 │   │
 │   ├── api/
 │   │   ├── __init__.py
 │   │   ├── users.py
-│   │   ├── wallets.py
+│   │   ├── accounts.py
 │   │   └── transfers.py
 │   │
 │   ├── database/
@@ -20,7 +21,7 @@ Nkchain/
 │   ├── models/
 │   │   ├── __init__.py
 │   │   ├── user.py
-│   │   ├── wallet.py
+│   │   ├── account.py
 │   │   └── ledger/
 │   │       ├── __init__.py
 │   │       ├── entry.py
@@ -29,13 +30,13 @@ Nkchain/
 │   ├── schemas/
 │   │   ├── __init__.py
 │   │   ├── user.py
-│   │   ├── wallet.py
+│   │   ├── account.py
 │   │   └── transfer.py
 │   │
 │   └── services/
 │       ├── __init__.py
 │       ├── ledger_service.py
-│       ├── wallet_service.py
+│       ├── account_service.py
 │       └── transfer_service.py
 │
 ├── client/                       # Frontend client
@@ -49,7 +50,7 @@ Nkchain/
 │   ├── __init__.py
 │   ├── conftest.py
 │   ├── test_users.py
-│   ├── test_wallets.py
+│   ├── test_accounts.py
 │   ├── test_ledger.py
 │   └── test_transfers.py
 │
