@@ -6,20 +6,20 @@
 from decimal import Decimal
 
 from sqlalchemy import func
-#the ledger is the ultimate source of truth for all wallet balances. At all points in time.
+#the ledger is the ultimate source of truth for all account balances. At all points in time.
 #
 from sqlalchemy.orm import Session
 
 from app.models.ledger.entry import LedgerEntry
-from app.models.ledger.transaction import LedgerTransaction
-from app.models.wallet import Wallet
+from app.models.ledger.transaction import LedgerTransaction, TransactionStatus
+from app.models.account import Account
 
 
 def create_transfer(
     db: Session,
     reference: str,
-    sender_wallet_id: int,
-    receiver_wallet_id: int,
+    sender_account_id: int,
+    receiver_account_id: int,
     asset: str,
     amount: Decimal        
     ):
@@ -40,21 +40,21 @@ def create_transfer(
 
 
     """
-    The below block of code is for Concurrency Protection. This means that if two transfers from the same wallet cannot happen at the same exact
-    millisecond. the block locks the sender's wallet record.
+    The below block of code is for Concurrency Protection. This means that if two transfers from the same account cannot happen at the same exact
+    millisecond. the block locks the sender's account record.
 
-    the code locks the sender's wallet row for UPDATE in order to prevent concurrent race conditions
+    the code locks the sender's account row for UPDATE in order to prevent concurrent race conditions
     """
-    sender_wallet = (
-        db.query(Wallet)
-        .filter(Wallet.id == sender_wallet_id)
+    sender_account = (
+        db.query(account)
+        .filter(account.id == sender_account_id)
         .with_for_update()#this exact line is for concurrency protection with pessimistic locking.
-        #.with_for_update() acquires a pessimistic row-level lock on the sender's wallet row in PostgreSQL before reading the balance.
+        #.with_for_update() acquires a pessimistic row-level lock on the sender's account row in PostgreSQL before reading the balance.
         .first()
     )
 
-    if not sender_wallet:
-        raise ValueError("Sender wallet not found")
+    if not sender_account:
+        raise ValueError("Sender account not found")
 
 
 
@@ -63,9 +63,9 @@ def create_transfer(
     ValueError if the requested transfer amount exceeds what they hold. 
 
     This makes sure that they cannor send more than what they have."""    
-    sender_balance = get_wallet_balance(
+    sender_balance = get_account_balance(
         db = db,
-        wallet_id = sender_wallet_id,
+        account_id = sender_account_id,
         asset = asset
     )
     if sender_balance < amount:
@@ -86,7 +86,7 @@ def create_transfer(
 
     sender_entry = LedgerEntry(
         transaction_id = transaction.id,
-        wallet_id = sender_wallet_id,
+        account_id = sender_account_id,
         asset = asset,
         debit = Decimal("0"),
         credit = amount
@@ -94,14 +94,14 @@ def create_transfer(
 
     receiver_entry = LedgerEntry(
         transaction_id = transaction.id,
-        wallet_id = receiver_wallet_id,
+        account_id = receiver_account_id,
         asset = asset,
         debit = amount,
         credit = Decimal("0"),
     )
     """entry = LedgerEntry(
         transaction_id = transaction.id,
-        wallet_id = wallet_id,
+        account_id = account_id,
         asset = asset,
         debit = debit,
         credit = credit
@@ -122,7 +122,7 @@ def create_transfer(
 
     return transaction
 
-#this code is what makes this project a financial system and not just some normal wallet app
+#this code is what makes this project a financial system and not just some normal account app
 #this code is one of the biggest differences between them
 
 #now, each transaction operation can behave as one atomic database transaction
@@ -133,18 +133,18 @@ def create_transfer(
 #the service creates the financial operation and the caller controls the larger database transaction
 
 
-def get_wallet_balance(#this is a wallet balance calculation function that depends on from sqlalchemy import func
-        #the ledger is the ultimate source of truth for wallet balances.
+def get_account_balance(#this is a account balance calculation function that depends on from sqlalchemy import func
+        #the ledger is the ultimate source of truth for account balances.
         #balances are calculated from an immutable ledger history rather than trusting mutable balance columns.
         db: Session,
-        wallet_id: int,
+        account_id: int,
         asset: str
     ) -> Decimal:
 
     total_debits = (
         db.query(func.coalesce(func.sum(LedgerEntry.debit), 0))
         .filter(
-            LedgerEntry.wallet_id == wallet_id,
+            LedgerEntry.account_id == account_id,
             LedgerEntry.asset == asset
         )
         .scalar()
@@ -153,7 +153,7 @@ def get_wallet_balance(#this is a wallet balance calculation function that depen
     total_credits = (
         db.query(func.coalesce(func.sum(LedgerEntry.credit), 0))
         .filter(
-            LedgerEntry.wallet_id == wallet_id,
+            LedgerEntry.account_id == account_id,
             LedgerEntry.asset == asset
         )
         .scalar()
@@ -163,10 +163,10 @@ def get_wallet_balance(#this is a wallet balance calculation function that depen
 
 
 #the below block of code is a funding operation.
-#It is the answer to how sender wallets get initial money in the first place
-def fund_wallet(
+#It is the answer to how sender accounts get initial money in the first place
+def fund_account(
     db: Session,
-    wallet_id:int,
+    account_id:int,
     asset: str,
     amount: Decimal,
     reference: str
@@ -186,7 +186,7 @@ def fund_wallet(
 
     funding_entry = LedgerEntry(
         transaction_id = transaction.id,
-        wallet_id = wallet_id,
+        account_id = account_id,
         asset = asset,
         debit = amount,
         credit = Decimal("0")
