@@ -14,10 +14,8 @@ engine = create_engine(DATABASE_URL) # this line creates the SQLAlchemy engine
 #the engine is the main mechanism that SQLALchemy uses to talk with PostgreSQl
 
 
-
 class Base(DeclarativeBase):#this is the foundation for the database models
     pass# This block of code is an example of class inheritance since Base inherits from DeclarativeBase. It uses "pass" as its core logic because it doesn't need to have any additional functions other than being a child class of DeclarativeBase
-
 
 
 SessionLocal = sessionmaker(
@@ -33,10 +31,11 @@ def get_db():
 
     try:
         yield db #I used yield because "return" would make the code below this line unable to run. And yield is more suited in case errors happen.
-        #also, return destroys the function's memory and exists entirely but yield pauses its execution, saves its current state and passes a value back to the caller
 
     finally:
         db.close()# I decided to not print an 'except' after the 'try' because 'finally' already handles what I want to do.
+
+#finally guarantees the cleanup code runs; it doesn't automatically handle database errors or roll back transactions.
 
 #this above snippet of code allows an API request to get a database session
 
