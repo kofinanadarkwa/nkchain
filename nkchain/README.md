@@ -42,7 +42,7 @@ NKChain separates API handling, financial business logic, and persistent data st
 - PostgreSQL
 - PgAdmin4
 
-## Setup
+## Backend Setup
 
 Clone the repository:
 
@@ -86,6 +86,16 @@ cp .env.example .env
 ```
 
 Update `.env` with your PostgreSQL connection details.
+
+## Client Setup
+```
+On windows:
+Open up a separate CLI terminal and change to project directory.
+
+Activate the python virtual environment using venv\Scripts\activate.
+
+Run python -m client.main in the terminal.
+```
 
 Complete any required database initialization or migrations before running the application.
 
