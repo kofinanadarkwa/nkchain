@@ -54,7 +54,7 @@ cp .env.example .env       # macOS/Linux
 (You may use pgAdmin 4 to interact with the database if you wish)
 
 # to start the uvicorn server
-run this command in the project root directory: uvicorn app.main:app --reload
+run this in the project root directory: uvicorn app.main:app --reload
 
 # verify that the uvicorn server works
 Open your browser:
