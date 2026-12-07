@@ -73,7 +73,7 @@ Complete any required database initialization or migrations before running the a
 On windows:
 Open up a separate CLI terminal and change to project root directory.
 
-Activate the same python virtual environment as the backend using venv\Scripts\activate.
+Activate the same python virtual environment as the backend using venv\Scripts\activate.(Don't create a new virtual enviroment)
 
 Run python -m client.main in the terminal.
 ```
