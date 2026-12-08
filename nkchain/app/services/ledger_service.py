@@ -1,18 +1,38 @@
-#the commented out blocks are among the first version of ledger_service.py
-# the rest of the code is the final balanced transaction function
 
+"""
+This module manages NKChain's core ledger operations.
 
+It is responsible for creating balanced financial transactions,
+validating account balances and calculating balances from ledger entries.
+
+The ledger is the ultimate source of truth for account balances.
+Balances are derived from debit and credit entries rather than
+maintained as independently updated account values.
+
+Financial operations do not commit or roll back the database session.
+The caller owns the transaction boundary so that transaction records
+and their corresponding ledger entries are committed or rolled back
+together as one atomic database operation.
+"""
 
 from decimal import Decimal
 
-from sqlalchemy import func
-#the ledger is the ultimate source of truth for all account balances. At all points in time.
-#
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
-from app.models.ledger.entry import LedgerEntry
-from app.models.ledger.transaction import LedgerTransaction, TransactionStatus
 from app.models.account import Account
+from app.models.asset import Asset
+from app.models.ledger.entry import LedgerEntry
+from app.models.ledger.transaction import (
+    LedgerTransaction,
+    TransactionStatus,
+)
+
+from app.services.asset_service import (
+    get_active_asset,
+    get_asset_by_symbol,
+    validate_asset_amount,
+)
 
 
 def create_transfer(
@@ -21,178 +41,297 @@ def create_transfer(
     sender_account_id: int,
     receiver_account_id: int,
     asset: str,
-    amount: Decimal        
-    ):
-    
-    if amount <= 0:
-        raise ValueError("Transfer amount must be greater than zero")
+    amount: Decimal,
+) -> LedgerTransaction:
+    """
+    Creates a balanced transfer between two accounts.
 
-    
-    """if debit < 0 or credit < 0:
-        raise ValueError("Debit and credit cannot be negative")#this is the most extreme edge-case
+    The sender is credited, reducing their balance, while the receiver
+    is debited, increasing their balance.
 
-    if debit == 0 and credit == 0:
-        raise ValueError("Either debit or credit must have a value")
+    Account records are locked in a consistent order to prevent
+    concurrent transfers from overspending the same account.
 
-    if debit > 0 and credit > 0:
-        raise ValueError("An entry cannot have both debit and credit")
+    The caller owns the database transaction boundary.
     """
 
+    # Validate the transaction reference.
+    if not reference or not reference.strip():
+        raise ValueError("Transaction reference cannot be empty")
 
-    """
-    The below block of code is for Concurrency Protection. This means that if two transfers from the same account cannot happen at the same exact
-    millisecond. the block locks the sender's account record.
+    reference = reference.strip()
 
-    the code locks the sender's account row for UPDATE in order to prevent concurrent race conditions
-    """
-    sender_account = (
-        db.query(account)
-        .filter(account.id == sender_account_id)
-        .with_for_update()#this exact line is for concurrency protection with pessimistic locking.
-        #.with_for_update() acquires a pessimistic row-level lock on the sender's account row in PostgreSQL before reading the balance.
-        .first()
+    # Prevent an account from transferring funds to itself.
+    if sender_account_id == receiver_account_id:
+        raise ValueError("Sender and receiver accounts must be different")
+
+    # Resolve the asset through the database-backed Asset Registry.
+    # New transactions can only use registered, active assets.
+    registered_asset = get_active_asset(db, asset)
+
+    # Enforce the precision and amount rules defined for this asset.
+    validate_asset_amount(registered_asset, amount)
+
+    # Lock both account records in a consistent order.
+    locked_accounts = (
+        db.query(Account)
+        .filter(
+            Account.id.in_([sender_account_id, receiver_account_id])
+        )
+        .order_by(Account.id)
+        .with_for_update()
+        .all()
     )
 
-    if not sender_account:
+    # Create a lookup so we can verify that both accounts exist.
+    accounts_by_id = {
+        account.id: account for account in locked_accounts
+    }
+
+    sender_account = accounts_by_id.get(sender_account_id)
+    receiver_account = accounts_by_id.get(receiver_account_id)
+
+    if sender_account is None:
         raise ValueError("Sender account not found")
 
+    if receiver_account is None:
+        raise ValueError("Receiver account not found")
 
+    # Ordinary transfers are restricted to customer-owned accounts.
+    # System accounts must be accessed through dedicated financial operations.
+    if sender_account.account_type != "USER":
+        raise ValueError("Transfers can only originate from user accounts")
 
-    """
-    this below block is a small block of code that fetches the sender's current balance and raises a
-    ValueError if the requested transfer amount exceeds what they hold. 
+    if receiver_account.account_type != "USER":
+        raise ValueError("Transfers can only be sent to user accounts")
 
-    This makes sure that they cannor send more than what they have."""    
+    # Calculate the sender's available balance from the ledger.
     sender_balance = get_account_balance(
-        db = db,
-        account_id = sender_account_id,
-        asset = asset
+        db=db,
+        account_id=sender_account_id,
+        asset=registered_asset.symbol,
     )
+
     if sender_balance < amount:
         raise ValueError("Insufficient funds for transfer")
 
-
-
-    #this block creates the ledger transaction and entries
+    # Create the transaction record.
     transaction = LedgerTransaction(
-        reference = reference,
-        status = "COMPLETED"#line added to track the status of the transaction
+        reference=reference,
+        status=TransactionStatus.COMPLETED.value,
     )
 
+    db.add(transaction)
 
-    db.add(transaction)#in this line, sqlalchemy knows that we want to inset the transaction, but the database hasn't necessarily assigned its ID yet.
-    db.flush()# this line sends the pending INSERT to PostgreSQL without commiting the overal database transaction.
+    # Obtain the transaction ID without committing the database transaction.
+    db.flush()
 
-
+    # Credit the sender's account, reducing their balance.
     sender_entry = LedgerEntry(
-        transaction_id = transaction.id,
-        account_id = sender_account_id,
-        asset = asset,
-        debit = Decimal("0"),
-        credit = amount
+        transaction_id=transaction.id,
+        account_id=sender_account_id,
+        asset_id=registered_asset.id,
+        debit=Decimal("0"),
+        credit=amount,
     )
 
+    # Debit the receiver's account, increasing their balance.
     receiver_entry = LedgerEntry(
-        transaction_id = transaction.id,
-        account_id = receiver_account_id,
-        asset = asset,
-        debit = amount,
-        credit = Decimal("0"),
-    )
-    """entry = LedgerEntry(
-        transaction_id = transaction.id,
-        account_id = account_id,
-        asset = asset,
-        debit = debit,
-        credit = credit
-
+        transaction_id=transaction.id,
+        account_id=receiver_account_id,
+        asset_id=registered_asset.id,
+        debit=amount,
+        credit=Decimal("0"),
     )
 
-"""
+    db.add_all([sender_entry, receiver_entry])
 
-    db.add(sender_entry)
-    db.add(receiver_entry)
-    
-    total_debits = receiver_entry.debit
-    total_credits = sender_entry.credit
+    # Flush both entries so database constraints are checked.
+    db.flush()
+
+    # Verify that the transaction's entries balance.
+    total_debits, total_credits = (
+        db.query(
+            func.coalesce(func.sum(LedgerEntry.debit), Decimal("0")),
+            func.coalesce(func.sum(LedgerEntry.credit), Decimal("0")),
+        )
+        .filter(
+            LedgerEntry.transaction_id == transaction.id
+        )
+        .one()
+    )
 
     if total_debits != total_credits:
         raise ValueError("Ledger transaction is not balanced")
 
-
     return transaction
 
-#this code is what makes this project a financial system and not just some normal account app
-#this code is one of the biggest differences between them
 
-#now, each transaction operation can behave as one atomic database transaction
-#there should be no partial financial transactions at all costs. 
+def get_account_balance(
+    db: Session,
+    account_id: int,
+    asset: str,
+) -> Decimal:
+    """
+    Calculates an account's balance for a registered asset.
 
-# #it's do all or do nothing.
+    The balance is derived from the account's ledger entries:
 
-#the service creates the financial operation and the caller controls the larger database transaction
+        Balance = Total Debits - Total Credits
 
+    Inactive assets are still allowed here because historical balances
+    must remain accessible even after an asset is deactivated.
+    """
 
-def get_account_balance(#this is a account balance calculation function that depends on from sqlalchemy import func
-        #the ledger is the ultimate source of truth for account balances.
-        #balances are calculated from an immutable ledger history rather than trusting mutable balance columns.
-        db: Session,
-        account_id: int,
-        asset: str
-    ) -> Decimal:
+    # Resolve the asset without requiring it to be active.
+    registered_asset = get_asset_by_symbol(db, asset)
 
+    # Calculate total debits for this account and asset.
     total_debits = (
         db.query(func.coalesce(func.sum(LedgerEntry.debit), 0))
         .filter(
             LedgerEntry.account_id == account_id,
-            LedgerEntry.asset == asset
+            LedgerEntry.asset_id == registered_asset.id,
         )
         .scalar()
     )
 
+    # Calculate total credits for this account and asset.
     total_credits = (
         db.query(func.coalesce(func.sum(LedgerEntry.credit), 0))
         .filter(
             LedgerEntry.account_id == account_id,
-            LedgerEntry.asset == asset
+            LedgerEntry.asset_id == registered_asset.id,
         )
         .scalar()
     )
 
+    # Calculate the account balance.
     return Decimal(str(total_debits)) - Decimal(str(total_credits))
 
 
-#the below block of code is a funding operation.
-#It is the answer to how sender accounts get initial money in the first place
 def fund_account(
     db: Session,
-    account_id:int,
+    account_id: int,
     asset: str,
     amount: Decimal,
-    reference: str
-    ):
+    reference: str,
+) -> LedgerTransaction:
+    """
+    Funds a user account through the EXTERNAL_FUNDING system account.
 
-    if amount <= 0:
-        raise ValueError("Funding amount must be greater than zero")
+    The customer account is debited, increasing its balance, while
+    the system funding account is credited.
 
+    The caller owns the database transaction boundary.
+    """
+
+    # Validate the transaction reference.
+    if not reference or not reference.strip():
+        raise ValueError("Transaction reference cannot be empty")
+
+    reference = reference.strip()
+
+    # Resolve and validate the asset through the Asset Registry.
+    registered_asset = get_active_asset(db, asset)
+
+    validate_asset_amount(registered_asset, amount)
+
+    # Find and lock the customer and system funding accounts.
+    locked_accounts = (
+        db.query(Account)
+        .filter(
+            or_(
+                Account.id == account_id,
+                Account.code == "EXTERNAL_FUNDING",
+            )
+        )
+        .order_by(Account.id)
+        .with_for_update()
+        .all()
+    )
+
+    # Identify the two accounts.
+    customer_account = next(
+        (
+            account for account in locked_accounts
+            if account.id == account_id
+        ),
+        None,
+    )
+
+    system_account = next(
+        (
+            account for account in locked_accounts
+            if account.code == "EXTERNAL_FUNDING"
+        ),
+        None,
+    )
+
+    # Verify that the customer account exists.
+    if customer_account is None:
+        raise ValueError("Customer account not found")
+
+    if customer_account.account_type != "USER":
+        raise ValueError("Funding can only be applied to user accounts")
+
+    # Verify that the system funding account exists.
+    if system_account is None:
+        raise ValueError(
+            "System funding account EXTERNAL_FUNDING not found"
+        )
+
+    if system_account.account_type != "SYSTEM":
+        raise ValueError("EXTERNAL_FUNDING must be a system account")
+
+    # Create the funding transaction.
     transaction = LedgerTransaction(
-        reference = reference,
-        status = "COMPLETED"#added to track the status of the transaction
-
+        reference=reference,
+        status=TransactionStatus.COMPLETED.value,
     )
 
     db.add(transaction)
-    db.flush()#
 
-    funding_entry = LedgerEntry(
-        transaction_id = transaction.id,
-        account_id = account_id,
-        asset = asset,
-        debit = amount,
-        credit = Decimal("0")
+    # Obtain the transaction ID without committing.
+    db.flush()
 
+    # Debit the customer's account, increasing its balance.
+    customer_entry = LedgerEntry(
+        transaction_id=transaction.id,
+        account_id=customer_account.id,
+        asset_id=registered_asset.id,
+        debit=amount,
+        credit=Decimal("0"),
     )
 
-    db.add(funding_entry)
+    # Credit the system funding account.
+    system_entry = LedgerEntry(
+        transaction_id=transaction.id,
+        account_id=system_account.id,
+        asset_id=registered_asset.id,
+        debit=Decimal("0"),
+        credit=amount,
+    )
+
+    # Add both ledger entries.
+    db.add_all([customer_entry, system_entry])
+
+    # Flush entries so database constraints are checked.
+    db.flush()
+
+    # Verify that the funding transaction balances.
+    total_debits, total_credits = (
+        db.query(
+            func.coalesce(func.sum(LedgerEntry.debit), Decimal("0")),
+            func.coalesce(func.sum(LedgerEntry.credit), Decimal("0")),
+        )
+        .filter(
+            LedgerEntry.transaction_id == transaction.id
+        )
+        .one()
+    )
+
+    if total_debits != total_credits:
+        raise ValueError("Ledger transaction is not balanced")
 
     return transaction
