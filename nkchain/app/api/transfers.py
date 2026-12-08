@@ -1,6 +1,13 @@
-#this is the code that makes up the transfer API
 
-#from uuid import uuid4
+"""
+This module exposes HTTP endpoints for ledger transfers.
+
+The API layer accepts transfer requests, delegates business logic to
+the transfer service, manages the database transaction boundary and
+translates service outcomes into HTTP responses.
+
+The ledger remains the ultimate source of truth for account balances.
+"""
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
@@ -11,82 +18,75 @@ from app.database.connection import get_db
 from app.models.ledger.transaction import LedgerTransaction
 from app.schemas.transfer import TransferCreate, TransferResponse
 from app.services.transfer_service import transfer_funds
-from app.services.wallet_service import (WalletAssetMismatchError, WalletNotFoundError,)
 
 
-#the below five imports were added later and seperately from the above imports.
-#they were added so that the get_wallet_balance function in the code below is able to run in this file
-#they were copied from C:\nkchain\tests\test_ledger.py
-#and the initial reason why added the get_wallet_balance function in the first place was because I already had the create_transfer import
-"""
-And another reason why I added the get_wallet_balance function is because so that I don't have to add this code:
-
-from app.services.ledger_service import(
-    create_transfer,
-    get_wallet_balance
-    )"""
+router = APIRouter(
+    prefix="/transfers",
+    tags=["Transfers"],
+)
 
 
-#the ledger is the ultimate source of truth for wallet balances.
-#
-
-
-
-router = APIRouter(prefix = "/transfers", tags = ["Transfers"],)
-
-@router.post("/", response_model = TransferResponse)
+@router.post("/", response_model=TransferResponse)
 def create_transfer_endpoint(
     transfer_data: TransferCreate,
-    db: Session = Depends(get_db)
-
-    ):
-
+    db: Session = Depends(get_db),
+):
     """
-The purpose of the rest of this block is to accept a transfer request and translate the 
-service outcomes in HTTP.
+    Accepts a transfer request and translates service outcomes into HTTP responses.
+
+    Args:
+        transfer_data: Validated transfer details supplied by the client.
+        db: SQLAlchemy session provided by the database dependency.
+
+    Returns:
+        TransferResponse containing the transaction ID, reference and status.
+
+    Important behaviour:
+        - Delegates transfer coordination to the transfer service.
+        - Commits the transaction only after the service succeeds.
+        - Rolls back the database transaction if an error occurs.
+        - Converts application-level errors into appropriate HTTP responses.
+
+    The API owns the database transaction boundary so that the transaction
+    record and its associated ledger entries are committed atomically.
     """
+
     try:
         transaction = transfer_funds(
-            db = db,
-            sender_wallet_id = transfer_data.sender_wallet_id,
-            receiver_wallet_id = transfer_data.receiver_wallet_id,
-            asset = transfer_data.asset,
-            amount = transfer_data.amount,
-            reference = transfer_data.reference,
+            db=db,
+            sender_account_id=transfer_data.sender_account_id,
+            receiver_account_id=transfer_data.receiver_account_id,
+            asset=transfer_data.asset,
+            amount=transfer_data.amount,
+            reference=transfer_data.reference,
         )
 
+        # The transaction record and both ledger entries must be committed
+        # together. A failure must not leave a partially recorded transfer.
         db.commit()
         db.refresh(transaction)
 
-    except WalletNotFoundError as error:
-        db.rollback()
-        raise HTTPException(
-            status_code = status.HTTP_404_NOT_FOUND,
-            detail = str(error),
-        ) from error
-
-    except (WalletAssetMismatchError, ValueError) as error:
-        db.rollback()
-        raise HTTPException(
-            status_code = status.HTTP_400_BAD_REQUEST,
-            detail = str(error),
-        ) from error
-
     except IntegrityError as error:
         db.rollback()
-        reference = transfer_data.reference or "the generated transaction reference"
+
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail = f"Transaction with reference '{reference}' already exists.",
+            detail="The transfer conflicts with an existing record or database constraint.",
+        ) from error
+
+    except ValueError as error:
+        db.rollback()
+
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(error),
         ) from error
 
     return TransferResponse(
-        transaction_id = transaction.id,
-        reference = transaction.reference,
-        status = transaction.status,
+        transaction_id=transaction.id,
+        reference=transaction.reference,
+        status=transaction.status,
     )
-
-
 
 
 @router.get("/")
@@ -95,11 +95,22 @@ def list_transactions(
     db: Session = Depends(get_db),
 ):
     """
-    The below block of code returns the most recent ledger transactions, the newest are returned first."""
+    Returns the most recent ledger transactions, with the newest first.
+
+    Args:
+        limit: Maximum number of transactions to return.
+        db: SQLAlchemy session provided by the database dependency.
+
+    Returns:
+        A list of transaction details.
+
+    The limit is restricted to prevent unnecessarily large database queries.
+    """
+
     if limit < 1 or limit > 500:
         raise HTTPException(
-            status_code = status.HTTP_400_BAD_REQUEST,
-            detail = "limit must be between 1 and 500",
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="limit must be between 1 and 500",
         )
 
     rows = (
