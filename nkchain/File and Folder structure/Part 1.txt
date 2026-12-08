@@ -1,67 +1,70 @@
-created on 18/09/2026:
-
-Nkchain/
+NKChain/
 │
-├── app/                          # Backend application
-│   ├── __init__.py
-│   ├── main.py
-│   ├── assets.py
+├── .venv/                         # Python virtual environment (local only)
+│
+├── app/                           # BACKEND
 │   │
-│   ├── api/
+│   ├── __init__.py
+│   ├── main.py                    # FastAPI application entry point
+│   ├── assets.py                  # Asset-related application module
+│   │
+│   ├── api/                       # HTTP endpoints and request coordination
 │   │   ├── __init__.py
 │   │   ├── users.py
 │   │   ├── accounts.py
 │   │   └── transfers.py
 │   │
-│   ├── database/
+│   ├── database/                  # Database infrastructure
 │   │   ├── __init__.py
-│   │   ├── connection.py
-│   │   └── test_connection.py
+│   │   ├── connection.py          # Application database engine and sessions
+│   │   ├── test_connection.py     # Test database engine and sessions
+│   │   └── initialization.py      # System account initialization
 │   │
-│   ├── models/
+│   ├── models/                    # SQLAlchemy database models
 │   │   ├── __init__.py
 │   │   ├── user.py
 │   │   ├── account.py
+│   │   ├── asset.py
 │   │   └── ledger/
 │   │       ├── __init__.py
 │   │       ├── entry.py
 │   │       └── transaction.py
 │   │
-│   ├── schemas/
+│   ├── schemas/                   # Pydantic validation and serialization
 │   │   ├── __init__.py
 │   │   ├── user.py
 │   │   ├── account.py
 │   │   └── transfer.py
+│   │    
 │   │
-│   └── services/
+│   └── services/                  # Business logic and financial rules
 │       ├── __init__.py
-│       ├── ledger_service.py
+│       ├── user_service.py
 │       ├── account_service.py
-│       └── transfer_service.py
+│       ├── asset_service.py
+│       ├── transfer_service.py
+│       └── ledger_service.py
 │
-├── client/                       # Frontend client
+├── client/                        # CLIENT ENVIRONMENT
 │   ├── __init__.py
-│   ├── main.py
-│   ├── api_client.py
-│   ├── display.py
-│   └── config.py
+│   ├── main.py                    # Terminal application and menu
+│   ├── api_client.py              # HTTP communication with backend
+│   ├── config.py                  # Client configuration
+│   └── display.py                 # Rich terminal output and prompts
 │
-├── tests/                        # Backend tests
-│   ├── __init__.py
-│   ├── conftest.py
-│   ├── test_users.py
+├── tests/                         # TEST ENVIRONMENT
+│   ├── conftest.py                # Shared pytest fixtures
 │   ├── test_accounts.py
+│   ├── test_assets.py
+│   ├── test_initialization.py
 │   ├── test_ledger.py
-│   └── test_transfers.py
+│   ├── test_transfers.py
+│   └── test_users.py
 │
-├── .env
-├── .gitignore
-├── requirements.txt
-└── README.md
+├── .env                           # Environment variables and configuration
+├── .gitignore                     # Git exclusions
+├── requirements.txt               # Python dependencies
+└── README.md                      # Project documentation
 
-Part 1 was finished on 26/09/2026
 
-I decided to not add a migrations/ folder in the database/ directory because I haven't adopted a migration workflow yet.
 
-Nkchain also runs properly without docker-compose.yml which is a deployment and development convenience file that tells docker how to run several services together. 
-It is infrastructure tooling that becomes more valuable as the project grows.
