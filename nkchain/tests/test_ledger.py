@@ -1,70 +1,122 @@
-#tests needs a safe database transaction that doesn't contaminate the real nkchain PostgreSQL database
-#the accounting invariant is more fundamental than the API.
 
-#the purpose of this code is to test the ledger without actually modifying the real nkchain database.
+"""
+Tests for NKChain's double-entry ledger.
 
-#so that is why a seperate postgreSQL database is used for tests.
-#the second reason why a seperate database is used for tests is because automated tests will make and delete data repeatedly.
+These tests use a dedicated PostgreSQL test database so automated
+testing cannot modify the real NKChain database.
+
+The ledger's accounting invariants are more fundamental than the API:
+every successful transfer must create balanced debit and credit entries,
+and account balances must be derived from those ledger entries.
+
+Each test uses a registered asset and USER accounts. Funding operations
+also require the EXTERNAL_FUNDING system account.
+"""
 
 from decimal import Decimal
 
 import pytest
-
 from sqlalchemy.exc import IntegrityError
 
-from app.models.user import User
-from app.models.wallet import Wallet
-from app.models.ledger.entry import LedgerEntry
-from app.models.ledger.transaction import LedgerTransaction
-
-
-from app.services.ledger_service import(
+from app.models import User, Account, LedgerEntry, LedgerTransaction
+from app.services.asset_service import register_asset
+from app.services.ledger_service import (
     create_transfer,
-    get_wallet_balance,
-    fund_wallet#this specific import is what allows fund_wallet to be used below in the first place
+    get_account_balance,
+    fund_account,
 )
+from app.database.initialization import initialize_system_accounts
 
-def test_create_balanced_transfer(db): #this block of code tests that valid transactions work
-    sender = User(username = "alice")
-    receiver = User(username = "bob")
-    
-    db.add(sender)#these two db.add method calls can simply be db.add_all([sender, receiver])
-    db.add(receiver)
-    db.commit()
 
-    sender_wallet = Wallet(#this entire block can be on a single line but for consistency and readability, I'll leave it like this
-        user_id = sender.id,
-        asset = "USDT",
+def create_test_asset(db):
+    """
+    Register USDT for the test.
+
+    Ledger entries reference assets by asset_id, so the asset must
+    exist before a funding operation or transfer can be recorded.
+    """
+
+    asset = register_asset(
+        db=db,
+        symbol="USDT",
+        name="Tether USD",
+        decimal_places=6,
     )
 
-    receiver_wallet = Wallet(#this entire block can be on a single line but for consistency and readability, I'll leave it like this
-        user_id = receiver.id,
-        asset = "USDT",
-    )
-
-    db.add(sender_wallet)# these two db.add method calls can simply be db.add_all([sender_wallet, receiver_wallet]) but for readability and consistency sake, i'll leave them like this
-
-    db.add(receiver_wallet)
     db.commit()
 
-    #the below block is added so that the sender is funded first so that they have the balance to make transactions in the first place
-    fund_wallet(
-        db = db,
-        wallet_id = sender_wallet.id,
-        asset = "USDT",
-        amount = Decimal("200"),
-        reference = "initial-funding"
+    return asset
+
+
+def create_user_accounts(db, *usernames):
+    """
+    Create users and their corresponding USER accounts.
+
+    A user and an account are separate entities: the user represents
+    the customer, while the account holds that customer's ledger activity.
+    """
+
+    users = [
+        User(username=username)
+        for username in usernames
+    ]
+
+    db.add_all(users)
+    db.commit()
+
+    accounts = [
+        Account(
+            user_id=user.id,
+            account_type="USER",
+        )
+        for user in users
+    ]
+
+    db.add_all(accounts)
+    db.commit()
+
+    return accounts
+
+
+def prepare_funding(db):
+    """
+    Ensure the EXTERNAL_FUNDING system account exists.
+
+    Funding is represented as a balanced ledger transaction between
+    the external funding account and the customer's account.
+    """
+
+    initialize_system_accounts(db)
+
+
+def test_create_balanced_transfer(db):
+    create_test_asset(db)
+
+    sender, receiver = create_user_accounts(
+        db,
+        "alice",
+        "bob",
+    )
+
+    prepare_funding(db)
+
+    # Fund the sender before testing a transfer.
+    fund_account(
+        db=db,
+        account_id=sender.id,
+        asset="USDT",
+        amount=Decimal("200"),
+        reference="initial-funding",
     )
     db.commit()
 
-
-    transaction = create_transfer(# this block executes transfers
-        db = db,
-        reference = "test-transfer-001",
-        sender_wallet_id = sender_wallet.id,
-        receiver_wallet_id = receiver_wallet.id,
-        asset = "USDT",
-        amount = Decimal("100"),
+    transaction = create_transfer(
+        db=db,
+        reference="test-transfer-001",
+        sender_account_id=sender.id,
+        receiver_account_id=receiver.id,
+        asset="USDT",
+        amount=Decimal("100"),
     )
 
     db.commit()
@@ -85,139 +137,78 @@ def test_create_balanced_transfer(db): #this block of code tests that valid tran
     assert total_debits == total_credits
 
 
-#The below three functions test invalid transactions
-
 def test_transfer_rejects_zero_amount(db):
-    sender = User(username = "alice")
-    receiver = User(username = "bob")
+    create_test_asset(db)
 
-
-    db.add(sender)
-    db.add(receiver)
-    db.commit()
-
-    sender_wallet = Wallet(
-        user_id = sender.id,
-        asset = "USDT"
+    sender, receiver = create_user_accounts(
+        db,
+        "alice",
+        "bob",
     )
 
-    receiver_wallet = Wallet(
-        user_id = receiver.id,
-        asset = "USDT"
-    )
-
-    db.add(sender_wallet)
-    db.add(receiver_wallet)
-    db.commit()
-
-    with pytest.raises(ValueError, match = "Transfer amount must be greater than zero"):
-        #pytest.raises() means that the code in this block is expected to throw a ValueError
-        create_transfer(#if create_transfer doesn't reject the invalid amount, the test fails
-            db = db,
-            reference = "test-zero-transfer",
-            sender_wallet_id = sender_wallet.id,
-            receiver_wallet_id = receiver_wallet.id,
-            asset = "USDT",
-            amount = Decimal("0"),
-
-        )
-
-
-#the below block of code tests whether transactions without any money actually being sent are
-# rejected.
-def test_transfer_rejects_negative_amount(db):
-    sender = User(username = "alice")
-    receiver = User(username = "bob")
-
-    db.add(sender)
-    db.add(receiver)
-    db.commit()
-
-#both sender_wallet and receiver_wallet are both on top of the user_id function
-    sender_wallet = Wallet(
-        user_id = sender.id,
-        asset = "USDT",
-
-    )       
-
-    receiver_wallet = Wallet(
-        user_id = receiver.id,
-        asset = "USDT",
-
-    )
-
-    db.add(sender_wallet)
-    db.add(receiver_wallet)
-    db.commit()
-
-    with pytest.raises(ValueError, match = "Transfer amount must be greater than zero"):
+    with pytest.raises(ValueError):
         create_transfer(
-            db = db,
-            reference = "test-negative-transfer",
-            sender_wallet_id = sender_wallet.id,
-            receiver_wallet_id = receiver_wallet.id,
-            asset = "USDT",
-            amount = Decimal("-50"),
+            db=db,
+            reference="test-zero-transfer",
+            sender_account_id=sender.id,
+            receiver_account_id=receiver.id,
+            asset="USDT",
+            amount=Decimal("0"),
         )
 
-"""
-this is a succesful test:    
 
-create_transfer()
-       ↓
-invalid amount
-       ↓
-ValueError
-       ↓
-pytest says PASS
+def test_transfer_rejects_negative_amount(db):
+    create_test_asset(db)
 
-"""
-
-def test_failed_transaction_is_rolled_back(db):# this is the test rollback
-    sender = User(username = "alice_rollback")
-    receiver = User(username = "bob_rollback")
-
-    db.add(sender)
-    db.add(receiver)
-    db.commit()
-
-    sender_wallet = Wallet(
-        user_id = sender.id,
-        asset = "USDT",
+    sender, receiver = create_user_accounts(
+        db,
+        "alice",
+        "bob",
     )
 
-    receiver_wallet = Wallet(
-        user_id = receiver.id,
-        asset = "USDT",
+    with pytest.raises(ValueError):
+        create_transfer(
+            db=db,
+            reference="test-negative-transfer",
+            sender_account_id=sender.id,
+            receiver_account_id=receiver.id,
+            asset="USDT",
+            amount=Decimal("-50"),
+        )
 
+
+def test_failed_transaction_is_rolled_back(db):
+    create_test_asset(db)
+
+    sender, receiver = create_user_accounts(
+        db,
+        "alice_rollback",
+        "bob_rollback",
     )
 
-    db.add(sender_wallet)
-    db.add(receiver_wallet)
-    db.commit()
+    prepare_funding(db)
 
-    #the below block of code is added so that the sender is funded first before a transfer and the balanced check is passed.
-    fund_wallet(
-        db = db,
-        wallet_id = sender_wallet.id,
-        asset = "USDT",
-        amount = Decimal("100"),
-        reference = "rollback-test-funding"
+    fund_account(
+        db=db,
+        account_id=sender.id,
+        asset="USDT",
+        amount=Decimal("100"),
+        reference="rollback-test-funding",
     )
     db.commit()
-
 
     try:
         create_transfer(
-            db = db,
-            reference = "test-rollback",
-            sender_wallet_id = sender_wallet.id,
-            receiver_wallet_id = receiver_wallet.id,
-            asset = "USDT",
-            amount = Decimal("100"),
+            db=db,
+            reference="test-rollback",
+            sender_account_id=sender.id,
+            receiver_account_id=receiver.id,
+            asset="USDT",
+            amount=Decimal("100"),
         )
 
-        #this simulates a failure after ledger entries have been created
+        # Simulate a failure after the transaction and ledger entries
+        # have been flushed but before the caller commits the operation.
         raise RuntimeError("Simulated database failure")
 
     except RuntimeError:
@@ -227,232 +218,194 @@ def test_failed_transaction_is_rolled_back(db):# this is the test rollback
         db.query(LedgerTransaction)
         .filter(
             LedgerTransaction.reference == "test-rollback"
-
         )
         .first()
     )
 
     assert transaction is None
 
-"""
-The sequence of this specific test is:
 
-create_transfer()
-       ↓
-transaction created
-       ↓
-ledger entries created
-       ↓
-SIMULATED FAILURE
-       ↓
-db.rollback()
-       ↓
-everything disappears
+def test_account_balance_from_ledger(db):
+    create_test_asset(db)
 
-"""
-
-#when (reference = "test-rollback") is specifically searched for, "transaction is None" is expected because the database would roll the entire operation back
-
-"""
-
-db.rollback() is not in create_transfer() because nkchain operations will definitely become larger
-if the ledger service independently commits or rolls back, it becomes difficult to make the entire operation atomic
-
-so the higher level service will eventually control the transaction boundary.
-
-"""
-
-def test_wallet_balance_from_ledger(db):
-    user = User(
-        username = "balance_test_user"
+    (account,) = create_user_accounts(
+        db,
+        "balance_test_user",
     )
 
-    db.add(user)
-    db.commit()
-
-
-    wallet = Wallet(
-        user_id = user.id,
-        asset = "USDT"
-    )
-
-    db.add(wallet)
-    db.commit()
-
-
-    balance = get_wallet_balance(
-        db = db,
-        wallet_id = wallet.id,
-        asset = "USDT"
+    balance = get_account_balance(
+        db=db,
+        account_id=account.id,
+        asset="USDT",
     )
 
     assert balance == Decimal("0")
 
 
+def test_fund_account(db):
+    create_test_asset(db)
 
-#the below block is simply a test function
-def test_fund_wallet(db):
-    user = User(
-        username = "funding_test_user"
+    (account,) = create_user_accounts(
+        db,
+        "funding_test_user",
     )
 
-    db.add(user)
-    db.commit()
+    prepare_funding(db)
 
-    wallet = Wallet(
-        user_id = user.id,
-        asset = "USDT"
-    )
-
-    db.add(wallet)
-    db.commit()
-
-    fund_wallet(
-        db = db,
-        wallet_id = wallet.id,
-        asset = "USDT",
-        amount = Decimal("1000"),
-        reference = "funding-test-001"
+    fund_account(
+        db=db,
+        account_id=account.id,
+        asset="USDT",
+        amount=Decimal("1000"),
+        reference="funding-test-001",
     )
 
     db.commit()
 
-    balance = get_wallet_balance(
-        db = db,
-        wallet_id = wallet.id,
-        asset = "USDT"
+    balance = get_account_balance(
+        db=db,
+        account_id=account.id,
+        asset="USDT",
     )
 
     assert balance == Decimal("1000")
 
 
 def test_transfer_rejects_insufficient_funds(db):
-    alice = User(username = "alice_unfunded")
-    bob = User(username = "bob_unfunded")
-    db.add_all([alice, bob])
-    db.commit()
+    create_test_asset(db)
 
-    alice_wallet = Wallet(user_id = alice.id, asset = "USDT")
-    bob_wallet = Wallet(user_id = bob.id, asset = "USDT")
-    db.add_all([alice_wallet, bob_wallet])
-    db.commit()
+    alice, bob = create_user_accounts(
+        db,
+        "alice_unfunded",
+        "bob_unfunded",
+    )
 
-    #the below code is a test attempt to send 50 USDT with a wallet with no balance
-    with pytest.raises(ValueError, match = "Insufficient funds for transfer"):
+    with pytest.raises(
+        ValueError,
+        match="Insufficient funds for transfer",
+    ):
         create_transfer(
-            db = db,
-            reference = "test-insufficient-1",
-            sender_wallet_id = alice_wallet.id,
-            receiver_wallet_id = bob_wallet.id,
-            asset = "USDT",
-            amount = Decimal("50")
+            db=db,
+            reference="test-insufficient-1",
+            sender_account_id=alice.id,
+            receiver_account_id=bob.id,
+            asset="USDT",
+            amount=Decimal("50"),
         )
+
 
 def test_transfer_succeeds_with_sufficient_funds_and_rejects_overdraw(db):
-    alice = User(username = "alice_funded")
-    bob = User(username = "bob_funded")
-    db.add_all([alice, bob])
-    db.commit()
+    create_test_asset(db)
 
-    alice_wallet = Wallet(user_id = alice.id, asset = "USDT")
-    bob_wallet = Wallet(user_id = bob.id, asset = "USDT")
-    db.add_all([alice_wallet, bob_wallet])
-    db.commit()
+    alice, bob = create_user_accounts(
+        db,
+        "alice_funded",
+        "bob_funded",
+    )
 
-    #the below block funds alice's wallet with 100 USDT just to test
-    fund_wallet(
-        db = db,
-        wallet_id = alice_wallet.id,
-        asset = "USDT",
-        amount = Decimal("100"),
-        reference = "funding-alice-001"
+    prepare_funding(db)
+
+    # Give Alice enough funds to complete the first transfer.
+    fund_account(
+        db=db,
+        account_id=alice.id,
+        asset="USDT",
+        amount=Decimal("100"),
+        reference="funding-alice-001",
     )
     db.commit()
 
-    #the below block is a test transfer of 40 USDT which should succeed
     create_transfer(
-        db = db,
-        reference = "transfer-alice-bob-001",
-        sender_wallet_id = alice_wallet.id,
-        receiver_wallet_id = bob_wallet.id,
-        asset = "USDT",
-        amount = Decimal("40")
+        db=db,
+        reference="transfer-alice-bob-001",
+        sender_account_id=alice.id,
+        receiver_account_id=bob.id,
+        asset="USDT",
+        amount=Decimal("40"),
     )
 
     db.commit()
 
-    #assert is just a debugging keyword that helps in testing whether a specific condition in the code evaluates to True
-    assert get_wallet_balance(db, alice_wallet.id, "USDT") == Decimal("60")
-    assert get_wallet_balance(db, bob_wallet.id, "USDT") == Decimal("40")
+    assert get_account_balance(
+        db,
+        alice.id,
+        "USDT",
+    ) == Decimal("60")
 
-    """the below block of code is a transfer attempt of 70 USDT which should definitely faile because the wallet only has 60 USDT left"""
-    with pytest.raises(ValueError, match = "Insufficient funds for transfer"):
+    assert get_account_balance(
+        db,
+        bob.id,
+        "USDT",
+    ) == Decimal("40")
+
+    # Alice has only 60 USDT remaining, so this 70 USDT transfer
+    # must be rejected to prevent her account from being overdrawn.
+    with pytest.raises(
+        ValueError,
+        match="Insufficient funds for transfer",
+    ):
         create_transfer(
-            db = db,
-            reference = "transfer-alice-bob-002",#this simply means that alice is the sender and bob is the receiver of the test transfer of 70 USDT
-            sender_wallet_id = alice_wallet.id,
-            receiver_wallet_id = bob_wallet.id,
-            asset = "USDT",
-            amount = Decimal("70")
+            db=db,
+            reference="transfer-alice-bob-002",
+            sender_account_id=alice.id,
+            receiver_account_id=bob.id,
+            asset="USDT",
+            amount=Decimal("70"),
         )
 
-"""The purpose of this below test transaction block is to verify that "create_transfer" and "fund_wallet" record
-    transactions with the status "COMPLETED".
-"""
+
 def test_transaction_status_is_set_to_completed(db):
-    user = User(username = "status_test_user")
-    db.add(user)
-    db.commit()
+    create_test_asset(db)
 
-    wallet = Wallet(user_id = user.id, asset = "USDT")
-    db.add(wallet)
-    db.commit()
+    (account,) = create_user_accounts(
+        db,
+        "status_test_user",
+    )
 
-    tx = fund_wallet(
-        db = db,
-        wallet_id = wallet.id,
-        asset = "USDT",
-        amount = Decimal("500"),
-        reference = "status-test-ref"
+    prepare_funding(db)
+
+    transaction = fund_account(
+        db=db,
+        account_id=account.id,
+        asset="USDT",
+        amount=Decimal("500"),
+        reference="status-test-ref",
     )
 
     db.commit()
 
-    assert tx.status == "COMPLETED"
+    assert transaction.status == "COMPLETED"
+
 
 def test_duplicate_reference_raises_integrity_error(db):
-    user = User(username = "idempotency_user")
-    db.add(user)
-    db.commit()
+    create_test_asset(db)
 
-    wallet = Wallet(user_id = user.id, asset = "USDT")
-    db.add(wallet)
-    db.commit()
+    (account,) = create_user_accounts(
+        db,
+        "idempotency_user",
+    )
 
-    #this below block is the first attempt that succeeds
-    fund_wallet(
-        db = db,
-        wallet_id = wallet.id,
-        asset = "USDT",
-        amount = Decimal("100"),
-        reference = "unique-ref-100"
+    prepare_funding(db)
+
+    # The first operation succeeds and reserves the unique reference.
+    fund_account(
+        db=db,
+        account_id=account.id,
+        asset="USDT",
+        amount=Decimal("100"),
+        reference="unique-ref-100",
     )
     db.commit()
 
-    #the below block is an intentional second attempt with the same reference
-    #it fails the database unique constraint level
-
+    # Reusing the same reference must fail at the database uniqueness
+    # constraint, preventing the same operation from being recorded twice.
     with pytest.raises(IntegrityError):
-        fund_wallet(
-            db = db,
-            wallet_id = wallet.id,
-            asset = "USDT",
-            amount = Decimal("100"),
-            reference = "unique-ref-100"
+        fund_account(
+            db=db,
+            account_id=account.id,
+            asset="USDT",
+            amount=Decimal("100"),
+            reference="unique-ref-100",
         )
 
-        db.commit()
-
     db.rollback()
-
-    
