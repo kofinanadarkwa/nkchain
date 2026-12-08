@@ -1,54 +1,69 @@
-#this code creates the User API
-from fastapi import APIRouter, Depends
+
+"""
+This module exposes HTTP endpoints for NKChain users.
+
+The API layer handles incoming requests, delegates user
+operations to the user service, manages database transaction
+boundaries and translates database errors into HTTP responses.
+"""
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-
 from app.database.connection import get_db
-from app.models.user import User
 from app.schemas.user import UserCreate, UserResponse
+from app.services.user_service import (
+    create_user as create_user_service,
+    get_users,
+)
 
 
-router = APIRouter(prefix = "/users", tags = ["Users"])
+router = APIRouter(prefix="/users", tags=["Users"])
 
 
-@router.post("/", response_model = UserResponse)#this adds functionality to create_user
-#the route returns only id, username and created_at
-def create_user(# This block of code is what allows users to be created
+@router.post(
+    "/",
+    response_model=UserResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_user_endpoint(
     user_data: UserCreate,
-    db: Session = Depends(get_db)#this gives each request its own session
-
+    db: Session = Depends(get_db),
 ):
-    user = User(username = user_data.username)
+    """
+    Creates a new user through the user service.
 
-    db.add(user)
-    db.commit()
-    db.refresh(user)# this line reloads the row so id and created_at are populated before you return after the commit.
+    The API owns the transaction boundary and translates
+    duplicate username conflicts into HTTP 409 responses.
+    """
 
-    return user
+    try:
+        user = create_user_service(
+            db=db,
+            username=user_data.username,
+        )
 
-"""
-The below block of code defines an API endpoint that retrieves 
-all users registered in NKchain and returns their information to the client.
-"""
-@router.get("/", response_model = list[UserResponse])#@router.get("/") tells fastapi to execute the function below whenever a client sends a GET request to this route.
-def list_users(db: Session = Depends(get_db)):#SQLAlchemy database sessions allow this function to interact with PostgreSQL through SQLAlchemy.
-    #Depends(get_db) tells FASTApi to execute the get_db dependency and inject the resulting database session into the function.
-    return db.query(User).order_by(User.id.asc()).all()
+        db.commit()
+        db.refresh(user)
 
-"""
-response_model=list[UserResponse] tells FastAPI what structure the response should follow.
+        return user
 
-UserResponse is a Pydantic schema defining what information about a user the API should return.
+    except IntegrityError:
+        db.rollback()
 
-list[...] means the response should contain a list of those user objects.
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A user with this username already exists",
+        )
 
 
-response_model:
+@router.get("/", response_model=list[UserResponse])
+def list_users(db: Session = Depends(get_db)):
+    """
+    Returns all registered users.
 
-1. Validates the structure of the returned data.
-2. Filters out fields that aren't part of the response schema.
-3. Converts the returned objects into the appropriate response format.
-4. Documents the expected response structure in OpenAPI/Swagger.
-5. Describes and validates the outgoing response. It isn't the schema that validates incoming requests.
+    The user service handles the database query.
+    """
 
-"""
+    return get_users(db=db)
