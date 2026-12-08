@@ -1,7 +1,15 @@
-#these models are imported becuase SQLAlchemy needs to know about my models before their tables can be created.
+
+"""
+This module imports the application's SQLAlchemy models.
+
+Importing the models ensures SQLAlchemy registers their table
+definitions in Base.metadata before Base.metadata.create_all()
+is called.
+"""
 
 from app.models.user import User
 from app.models.account import Account
+from app.models.asset import Asset
 
 from app.models.ledger.transaction import (
     LedgerTransaction,
@@ -10,15 +18,12 @@ from app.models.ledger.transaction import (
 
 from app.models.ledger.entry import LedgerEntry
 
-__all__ = ["User", "Account", "LedgerTransaction", "LedgerEntry", "TransactionStatus",]
-#This makes the enum available elsewhere in the application.
 
-
-
-"""
-This ensures SQLAlchemy registers the new model before table creation.
-
-The two above imports are important because Base.metadata.create_all() must  know about the models before it  creates the
-tables.
-
-"""
+__all__ = [
+    "User",
+    "Account",
+    "Asset",
+    "LedgerTransaction",
+    "LedgerEntry",
+    "TransactionStatus",
+]
