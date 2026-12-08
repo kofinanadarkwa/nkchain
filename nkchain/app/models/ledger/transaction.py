@@ -1,46 +1,73 @@
-#This is the LedgerTransaction model
 
-#This code represents the financial event itself. The transaction.
+"""
+This module defines NKChain's LedgerTransaction model.
+
+A ledger transaction represents a financial event.
+
+It provides the transaction's identity, unique reference,
+lifecycle status and creation timestamp.
+
+The actual accounting movements are recorded separately
+in LedgerEntry records associated with the transaction.
+"""
+
 from datetime import datetime, timezone
+from enum import StrEnum
 
-from sqlalchemy import DateTime, String
+from sqlalchemy import CheckConstraint, DateTime, String
 from sqlalchemy.orm import Mapped, mapped_column
-
 
 from app.database.connection import Base
 
-#The transaction is the container for the accounting event.
+
+class TransactionStatus(StrEnum):
+    """
+    Defines the permitted lifecycle statuses of a transaction.
+    """
+
+    PENDING = "PENDING"
+    COMPLETED = "COMPLETED"
+    FAILED = "FAILED"
+
 
 class LedgerTransaction(Base):
+    """
+    Represents a financial event recorded by NKChain.
+
+    Each transaction has a unique reference that helps prevent
+    duplicate financial operations.
+
+    The transaction groups its associated ledger entries,
+    which record the actual debit and credit movements.
+    """
+
     __tablename__ = "ledger_transactions"
 
-    id: Mapped[int] = mapped_column(primary_key = True)
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('PENDING', 'COMPLETED', 'FAILED')",
+            name="check_transaction_status",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(
+        primary_key=True,
+    )
 
     reference: Mapped[str] = mapped_column(
         String(100),
-        unique = True,
-        nullable = False
+        unique=True,
+        nullable=False,
     )
 
-    """
-    The below "status" block is added so that the transactions statuses of every
-    transaction can be known and tracked. for now, there are generally four statuses"""
     status: Mapped[str] = mapped_column(
         String(20),
-        default = "COMPLETED",
-        nullable = False
+        default=TransactionStatus.PENDING.value,
+        nullable=False,
     )
 
-
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone = True),
-        default = lambda: datetime.now(timezone.utc),
-        nullable = False
-)
-
-#this entire code represents the financial event itself
-#This code doesn't contain the actual debit and credit amounts yet.
-#Those will live in LedgerEntry.
-
-#the transaction is the container for the accounting event.
-
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
