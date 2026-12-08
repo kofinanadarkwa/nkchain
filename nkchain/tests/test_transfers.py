@@ -1,17 +1,32 @@
-#the whole point of this file is to test the endpoint end-to-end via FastAPI's TestClient
+
+"""
+End-to-end tests for the transfer API.
+
+These tests send HTTP requests through FastAPI's TestClient
+to verify that the API, application services and ledger work
+together correctly.
+"""
+
+from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
-from decimal import Decimal
 
 from app.main import app
 from app.database.connection import get_db
-from app.models import User, Wallet
-from app.services.ledger_service import fund_wallet
+from app.models import User, Account
+from app.database.initialization import initialize_system_accounts
+from app.services.asset_service import register_asset
+from app.services.ledger_service import fund_account
+
 
 @pytest.fixture
 def client(db):
-    #this block overrides get_db dependency to use the isolated test database session
+    """
+    Overrides the database dependency so API requests use
+    the isolated test database session from conftest.py.
+    """
+
     def override_get_db():
         try:
             yield db
@@ -19,71 +34,199 @@ def client(db):
             pass
 
     app.dependency_overrides[get_db] = override_get_db
-    yield TestClient(app)
-    app.dependency_overrides.clear()
 
-def test_api_transfer_success_and_duplicate_conflict(client, db):
-    #this block sets up users and wallets
-    alice = User(username = "api_alice")
-    bob = User(username = "api_bob")
+    try:
+        yield TestClient(app)
+    finally:
+        app.dependency_overrides.clear()
+
+
+def prepare_transfer_accounts(db, alice_username, bob_username):
+    """
+    Creates the users, customer accounts, registered asset
+    and required system account for a transfer test.
+    """
+
+    # Register USDT independently of the customer accounts.
+    register_asset(
+        db=db,
+        symbol="USDT",
+        name="Tether USD",
+        decimal_places=6,
+    )
+
+    # Create the system account required for external funding.
+    initialize_system_accounts(db)
+
+    # Create the customers.
+    alice = User(username=alice_username)
+    bob = User(username=bob_username)
+
     db.add_all([alice, bob])
     db.commit()
 
-    alice_wallet = Wallet(user_id = alice.id, asset = "USDT")
-    bob_wallet = Wallet(user_id = bob.id, asset = "USDT")
-    db.add_all([alice_wallet, bob_wallet])
+    # Create customer accounts.
+    # Assets are identified by ledger entries, not stored
+    # directly on the Account model.
+    alice_account = Account(
+        user_id=alice.id,
+        account_type="USER",
+    )
+
+    bob_account = Account(
+        user_id=bob.id,
+        account_type="USER",
+    )
+
+    db.add_all([alice_account, bob_account])
     db.commit()
 
-    #this funds alice's wallet with 200 USDT
-    fund_wallet(
-        db = db,
-        wallet_id = alice_wallet.id,
-        asset = "USDT",
-        amount = Decimal("200"),
-        reference = "api-fund-alice"
+    return alice_account, bob_account
+
+
+def test_api_transfer_success_and_duplicate_conflict(client, db):
+    alice_account, bob_account = prepare_transfer_accounts(
+        db=db,
+        alice_username="api_alice",
+        bob_username="api_bob",
+    )
+
+    # Fund Alice through the ledger service.
+    fund_account(
+        db=db,
+        account_id=alice_account.id,
+        asset="USDT",
+        amount=Decimal("200"),
+        reference="api-fund-alice",
     )
     db.commit()
 
-    payload = {#this is a dictionary
-        "sender_wallet_id": alice_wallet.id,
-        "receiver_wallet_id": bob_wallet.id,
+    payload = {
+        "sender_account_id": alice_account.id,
+        "receiver_account_id": bob_account.id,
         "asset": "USDT",
         "amount": "50.00",
-        "reference": "unique-api-ref-001"
+        "reference": "unique-api-ref-001",
     }
 
+    # First request: the transfer should succeed.
+    response = client.post("/transfers/", json=payload)
 
-    #this is the first transfer request which will be successful
-    response = client.post("/transfers/", json = payload)
     assert response.status_code == 200
+
     data = response.json()
+
     assert data["status"] == "COMPLETED"
     assert data["reference"] == "unique-api-ref-001"
 
+    # Reusing the same reference must trigger a conflict.
+    duplicate_response = client.post("/transfers/", json=payload)
 
-    #this is an intentional duplicate Idempotency Key that will trigger a 409 conflict
-    duplicate_response = client.post("/transfers/", json = payload)
     assert duplicate_response.status_code == 409
-    assert "already exists" in duplicate_response.json()["detail"]
-
+    assert duplicate_response.json()["detail"] == (
+        "The transfer conflicts with an existing record or database constraint."
+)
 def test_api_transfer_insufficient_funds(client, db):
-    alice = User(username = "api_alice_poor")
-    bob = User(username = "api_bob_poor")
-    db.add_all([alice, bob])
-    db.commit()
-
-    alice_wallet = Wallet(user_id = alice.id, asset = "USDT")
-    bob_wallet = Wallet(user_id = bob.id , asset = "USDT")
-    db.add_all([alice_wallet, bob_wallet])
-    db.commit()
+    alice_account, bob_account = prepare_transfer_accounts(
+        db=db,
+        alice_username="api_alice_poor",
+        bob_username="api_bob_poor",
+    )
 
     payload = {
-        "sender_wallet_id": alice_wallet.id,
-        "receiver_wallet_id": bob_wallet.id,
+        "sender_account_id": alice_account.id,
+        "receiver_account_id": bob_account.id,
         "asset": "USDT",
-        "amount": "50.00"
+        "amount": "50.00",
     }
 
-    response = client.post("/transfers/", json = payload)
+    # Alice has no funds, so the API must reject the transfer.
+    response = client.post("/transfers/", json=payload)
+
     assert response.status_code == 400
     assert response.json()["detail"] == "Insufficient funds for transfer"
+
+
+@pytest.mark.parametrize(
+    "sender_type, receiver_type, expected_detail",
+    [
+        (
+            "USER",
+            "SYSTEM",
+            "Transfers can only be sent to user accounts",
+        ),
+        (
+            "SYSTEM",
+            "USER",
+            "Transfers can only originate from user accounts",
+        ),
+        (
+            "SYSTEM",
+            "SYSTEM",
+            "Transfers can only originate from user accounts",
+        ),
+    ],
+)
+def test_api_transfer_rejects_system_accounts(
+    client,
+    db,
+    sender_type,
+    receiver_type,
+    expected_detail,
+):
+    """
+    Verifies that ordinary transfers are restricted to USER accounts.
+
+    System accounts must be accessed through dedicated financial
+    operations rather than the ordinary transfer endpoint.
+    """
+
+    alice_account, bob_account = prepare_transfer_accounts(
+        db=db,
+        alice_username="restriction_alice",
+        bob_username="restriction_bob",
+    )
+
+    # Retrieve the existing EXTERNAL_FUNDING system account.
+    external_funding = (
+        db.query(Account)
+        .filter(Account.code == "EXTERNAL_FUNDING")
+        .one()
+    )
+
+    # Create another system account for the SYSTEM-to-SYSTEM test.
+    internal_settlement = Account(
+        account_type="SYSTEM",
+        code="INTERNAL_SETTLEMENT",
+    )
+
+    db.add(internal_settlement)
+    db.commit()
+
+    # Select the sender according to the test scenario.
+    sender_account = (
+        alice_account
+        if sender_type == "USER"
+        else external_funding
+    )
+
+    # Select the receiver according to the test scenario.
+    if receiver_type == "USER":
+        receiver_account = bob_account
+    elif sender_type == "USER":
+        receiver_account = external_funding
+    else:
+        receiver_account = internal_settlement
+
+    payload = {
+        "sender_account_id": sender_account.id,
+        "receiver_account_id": receiver_account.id,
+        "asset": "USDT",
+        "amount": "10.00",
+        "reference": f"restricted-{sender_type}-{receiver_type}",
+    }
+
+    response = client.post("/transfers/", json=payload)
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == expected_detail
