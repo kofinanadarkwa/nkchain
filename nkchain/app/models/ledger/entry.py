@@ -1,50 +1,89 @@
-#this is the LedgerEntry model
+
+"""
+This module defines individual debit and credit entries in NKChain's ledger.
+
+Each entry belongs to an account, a ledger transaction and a registered
+asset. Account balances are derived by aggregating these entries.
+
+Database constraints ensure that each entry contains exactly one
+positive debit or credit amount. Transaction-level balancing is
+validated by the ledger service before the transaction is committed.
+"""
 
 from decimal import Decimal
 
-from sqlalchemy import ForeignKey, Numeric, String
+from sqlalchemy import (
+    CheckConstraint,
+    ForeignKey,
+    Index,
+    Numeric,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.connection import Base
 
 
-
 class LedgerEntry(Base):
+    """
+    Represents an individual debit or credit entry in NKChain's ledger.
+
+    Each entry records the effect of a financial event on an account
+    for a particular registered asset.
+
+    The database enforces that each entry contains exactly one
+    positive debit or credit amount.
+
+    Account balances are derived by aggregating these entries.
+    """
+
     __tablename__ = "ledger_entries"
 
+    __table_args__ = (
+        CheckConstraint(
+            "debit >= 0 AND credit >= 0",
+            name="check_ledger_amounts_nonnegative",
+        ),
 
-    id: Mapped[int] = mapped_column(primary_key = True)
+        CheckConstraint(
+            "(debit > 0 AND credit = 0) "
+            "OR (credit > 0 AND debit = 0)",
+            name="check_ledger_entry_one_side",
+        ),
+
+        Index(
+            "ix_ledger_entries_account_asset",
+            "account_id",
+            "asset_id",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(
+        primary_key=True,
+    )
 
     transaction_id: Mapped[int] = mapped_column(
         ForeignKey("ledger_transactions.id"),
-        nullable = False
+        nullable=False,
     )
 
-    wallet_id: Mapped[int] = mapped_column(
-        ForeignKey("wallets.id"),
-        nullable = False
+    account_id: Mapped[int] = mapped_column(
+        ForeignKey("accounts.id"),
+        nullable=False,
     )
 
-    asset: Mapped[str] = mapped_column(
-        String(10),
-        nullable = False
+    asset_id: Mapped[int] = mapped_column(
+        ForeignKey("assets.id"),
+        nullable=False,
     )
 
     debit: Mapped[Decimal] = mapped_column(
-        Numeric(30, 8),
-        default = Decimal("0"),
-        nullable = False
+        Numeric(38, 18),
+        default=Decimal("0"),
+        nullable=False,
     )
 
     credit: Mapped[Decimal] = mapped_column(
-        Numeric(30, 8),
-        default = Decimal("0"),
-        nullable = False
+        Numeric(38, 18),
+        default=Decimal("0"),
+        nullable=False,
     )
-
-#this is where the actual accounting information lives
-#only one accounting convention will be used so as to make things simple
-
-"""
-the non negotiable invariant is: SUM(debits) == SUM(credits)
-"""
