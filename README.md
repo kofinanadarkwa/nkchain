@@ -35,8 +35,14 @@ NKChain separates API handling, financial business logic, and persistent data st
 ## Requirements
 
 - Python 3.14
+- FastAPI
+- SQLAlchemy
 - PostgreSQL
+- Pytest
+- PgAdmin4
+- Uvicorn
 
+  
 ## Backend Setup
 
 ```bash
