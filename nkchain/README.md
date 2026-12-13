@@ -94,8 +94,10 @@ Open your browser:
 - Health check: http://127.0.0.1:8000/health
 ```
 
-## To stop the uvicorn server
+To stop the uvicorn server:
+```bash
 Ctrl + C
+```
 
 Update `.env` with your PostgreSQL connection details.
 
