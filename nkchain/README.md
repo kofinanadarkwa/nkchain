@@ -80,14 +80,19 @@ copy .env.example .env
 # macOS / Linux
 cp .env.example .env
 ```
-## To start the uvicorn server
-run this in the project root directory: uvicorn app.main:app --reload
 
-## To verify that the uvicorn server works
+Start the uvicorn server:
+```bash
+run this in the project root directory: uvicorn app.main:app --reload
+```
+
+Verify that the uvicorn server works:
+```bash
 Open your browser:
 - API: http://127.0.0.1:8000
 - Interactive API documentation: http://127.0.0.1:8000/docs
 - Health check: http://127.0.0.1:8000/health
+```
 
 ## To stop the uvicorn server
 Ctrl + C
