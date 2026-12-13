@@ -52,3 +52,5 @@ NKCHAIN
         ├── test_initialization.py
         ├── test_ledger.py
         └── test_transfers.py
+
+How to read it: The client communicates with the backend over HTTP. The backend performs business operations and persists data in PostgreSQL. The test environment exercises backend functionality using a separate test database.
