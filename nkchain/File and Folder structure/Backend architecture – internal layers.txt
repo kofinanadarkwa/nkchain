@@ -1,4 +1,6 @@
-                         BACKEND
+This is the most important diagram for explaining the backend engineering decisions.
+                          
+                          BACKEND
                            app/
                             │
           ┌─────────────────┼──────────────────┐
@@ -48,6 +50,8 @@
           │
           ▼
       PostgreSQL
+
+Responsibilities of each Layer:
 
 | Layer       | Main responsibility                                           |
 |-------------|---------------------------------------------------------------|
