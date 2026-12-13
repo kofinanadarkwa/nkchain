@@ -68,10 +68,10 @@ cp .env.example .env       # macOS/Linux
 # then edit .env with your PostgreSQL connection details
 (You may use pgAdmin 4 to interact with the database if you wish)
 
-# to start the uvicorn server
+# start the uvicorn server
 run this in the project root directory: uvicorn app.main:app --reload
 
-# to verify that the uvicorn server works
+# verify that the uvicorn server works
 Open your browser:
 - API: http://127.0.0.1:8000
 - Interactive API documentation: http://127.0.0.1:8000/docs
