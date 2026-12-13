@@ -27,19 +27,14 @@ NKChain separates API handling, financial business logic, and persistent data st
 - **Database Layer:** PostgreSQL stores application records and ledger entries.
 - **Ledger-Based Balance Calculation:** Account balances are derived from recorded ledger activity.
 
-## Technology Stack
-
-- Python 3.14
-- FastAPI
-- PostgreSQL
-- SQLAlchemy
-- Pytest
-- PgAdmin4
 
 ## Requirements
 
 - Python 3.14
+- FastAPI
+- SQLAlchemy
 - PostgreSQL
+- Pytest
 - PgAdmin4
 - Uvicorn
 
