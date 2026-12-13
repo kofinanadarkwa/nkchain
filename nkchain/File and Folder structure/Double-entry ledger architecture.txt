@@ -1,0 +1,102 @@
+This diagram explains NKChain's central financial mechanism.
+
+A user account does not store a mutable balance. Instead, the balance is calculated from its ledger entries for a particular asset.
+
+
+                 FINANCIAL OPERATION
+                         │
+                         ▼
+                transfer_service.py
+                         │
+                         ▼
+                 ledger_service.py
+                         │
+                         │
+             ┌───────────┴─────────┐
+             │                     │
+             ▼                     ▼
+       SENDER ACCOUNT        RECEIVER ACCOUNT
+             │                     │
+             │                     │
+             ▼                     ▼
+       CREDIT ENTRY           DEBIT ENTRY
+       100 USDT               100 USDT
+             │                     │
+             └───────────┬─────────┘
+                         │
+                         ▼
+                 LEDGER TRANSACTION
+                         │
+                         ▼
+                 LEDGER ENTRIES
+                         │
+                         ▼
+                BALANCE VALIDATION
+                         │
+                         ▼
+                DATABASE COMMIT
+                         │
+                         ▼
+                TRANSFER COMPLETE
+
+
+How the ledger represents the transfer:
+
+LedgerTransaction
+│
+├── id
+├── reference
+├── status
+└── created_at
+    │
+    └── LedgerEntry records
+        │
+        ├── Entry 1
+        │   ├── account_id: Sender
+        │   ├── asset_id: USDT
+        │   ├── debit:  0
+        │   └── credit: 100
+        │
+        └── Entry 2
+            ├── account_id: Receiver
+            ├── asset_id: USDT
+            ├── debit:  100
+            └── credit: 0
+
+In NKChain's accounting convention:
+- Debit increases an account's balance.
+- Credit decreases an account's balance.
+- Every completed transaction must have equal total debits and credits.
+
+The balance calculation is:
+Balance = Sum of debits - Sum of Credits
+
+The asset ID matters because an account can hold multiple assets. A USDT balance must not be combined with a USDC balance.
+
+Funding operation:
+Funding uses the system account EXTERNAL_FUNDING.
+
+
+             FUNDING OPERATION
+                     │
+                     ▼
+              fund_account()
+                     │
+          ┌──────────┴─────────┐
+          │                    │
+          ▼                    ▼
+    USER ACCOUNT         SYSTEM ACCOUNT
+          │                    │
+          ▼                    ▼
+     DEBIT ENTRY          CREDIT ENTRY
+       100 USDT              100 USDT
+          │                    │
+          └──────────┬─────────┘
+                     │
+                     ▼
+             BALANCED TRANSACTION
+                     │
+                     ▼
+                DATABASE COMMIT
+
+This is how NKChain distinguishes customer-to-customer transfers from funding operations.
