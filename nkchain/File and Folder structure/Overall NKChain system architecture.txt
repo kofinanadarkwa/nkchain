@@ -1,0 +1,54 @@
+NKCHAIN
+│
+├── CLIENT ENVIRONMENT
+│   │
+│   └── client/
+│       ├── __init__.py
+│       ├── main.py
+│       ├── api_client.py
+│       ├── config.py
+│       └── display.py
+│
+│             │
+│             │ HTTP requests / responses
+│             ▼
+│
+├── BACKEND ENVIRONMENT
+│   │
+│   └── app/
+│       ├── __init__.py
+│       ├── main.py
+│       ├── assets.py
+│       │
+│       ├── api/
+│       ├── schemas/
+│       ├── services/
+│       ├── models/
+│       └── database/
+│
+│             │
+│             │ SQLAlchemy ORM
+│             ▼
+│
+├── DATABASE
+│   │
+│   └── PostgreSQL
+│       ├── Users
+│       ├── Accounts
+│       ├── Assets
+│       ├── Ledger Transactions
+│       └── Ledger Entries
+│
+│
+└── TEST ENVIRONMENT
+    │
+    ├── app/database/test_connection.py
+    │
+    └── tests/
+        ├── conftest.py
+        ├── test_users.py
+        ├── test_accounts.py
+        ├── test_assets.py
+        ├── test_initialization.py
+        ├── test_ledger.py
+        └── test_transfers.py
