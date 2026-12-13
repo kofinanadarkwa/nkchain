@@ -1,0 +1,61 @@
+                         BACKEND
+                           app/
+                            │
+          ┌─────────────────┼──────────────────┐
+          │                 │                  │
+          ▼                 ▼                  ▼
+       api/              schemas/           main.py
+          │                 │                  │
+          │                 │                  │
+          │          Request/response          │
+          │             validation             │
+          │                                    │
+          ▼                                    │
+     API ROUTERS                               │
+          │                                    │
+          │ Calls services                     │
+          ▼                                    │
+      services/                                │
+          │                                    │
+          ├── user_service.py                  │
+          │                                    │
+          ├── account_service.py               │
+          │                                    │
+          ├── asset_service.py                 │
+          │                                    │
+          ├── transfer_service.py              │
+          │                                    │
+          └── ledger_service.py                │
+          │                                    │
+          │ Business rules and financial logic│
+          ▼                                    │
+       models/                                 │
+          │                                    │
+          ├── user.py                          │
+          ├── account.py                       │
+          ├── asset.py                         │
+          │                                    │
+          └── ledger/                          │
+              ├── entry.py                     │
+              └── transaction.py               │
+          │                                    │
+          ▼                                    │
+       database/ ◄─────────────────────────────┘
+          │
+          ├── connection.py
+          ├── test_connection.py
+          └── initialization.py
+          │
+          ▼
+      PostgreSQL
+
+| Layer       | Main responsibility                                           |
+|-------------|---------------------------------------------------------------|
+| `api/`      | Receives HTTP requests and coordinates operations.            |
+| `schemas/`  | Validates incoming data and structures outgoing responses.    |
+| `services/` | Enforces business rules and coordinates financial operations. |
+| `models/`   | Defines the database entities and relationships.              |
+| `database/` | Manages connections, sessions and system initialization.      |
+| `main.py`   | Configures the FastAPI application and registers routers.     |
+
+The key design principle is separation of concerns: the API handles HTTP, while the service layer handles business logic.
