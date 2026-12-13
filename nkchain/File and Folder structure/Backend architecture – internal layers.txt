@@ -1,4 +1,6 @@
 This is the most important diagram for explaining the backend engineering decisions.
+
+It explains separation of concerns and why API, schemas, services, models and database infrastructure are separate.
                           
                           BACKEND
                            app/
