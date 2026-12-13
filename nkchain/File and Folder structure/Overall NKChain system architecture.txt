@@ -1,3 +1,5 @@
+This shows how the client, backend, database and test environment fit together.
+
 NKCHAIN
 │
 ├── CLIENT ENVIRONMENT
