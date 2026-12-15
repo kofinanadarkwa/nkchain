@@ -116,7 +116,7 @@ Complete any required database initialization or migrations before running the a
 ## Running Tests
 
 ```bash
-python -m pytest
+python -m pytest -v
 ```
 
 ## Project Goals
