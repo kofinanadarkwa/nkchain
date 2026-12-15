@@ -96,6 +96,6 @@ Run python -m client.main in the terminal.
 ## Running Tests
 
 ```bash
-python -m pytest
+python -m pytest -v
 ```
 
