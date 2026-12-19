@@ -119,6 +119,6 @@ Complete any required database initialization or migrations before running the a
 python -m pytest -v
 ```
 
-## Project Goals
+## Project Goal
 
 NKChain is a learning and portfolio project exploring the engineering principles behind cryptocurrency settlement systems, including double-entry accounting, transaction consistency, concurrency control, and idempotent processing.
