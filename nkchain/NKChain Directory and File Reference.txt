@@ -1,0 +1,369 @@
+NKCHAIN — DIRECTORY AND FILE REFERENCE
+
+Purpose
+
+This document explains the known NKChain project structure, what each
+directory and file is responsible for, and why each matters to the
+system.
+
+The descriptions reflect the project structure and responsibilities
+previously shared. Where a file’s exact implementation was not reviewed,
+that uncertainty is stated instead of guessing.
+
+PROJECT ROOT
+
+NKChain/ The repository root. It groups the backend, terminal client,
+automated tests, configuration, dependencies, and project documentation.
+
+.venv/ A local Python virtual environment. Why it matters: - Keeps
+project dependencies isolated from the system Python installation. -
+Helps ensure the same project interpreter is used for running the API,
+client, and tests. - Should not be committed to Git; it is recreated
+from dependency files.
+
+app/ The backend Python package. It contains the FastAPI application,
+API routers, database setup, ORM models, Pydantic schemas, and business
+services. Why it matters: - It is the authoritative location for backend
+behavior. - Financial validation and ledger rules belong in the backend,
+not in the terminal client.
+
+client/ The terminal application. It provides a human-facing interface
+and sends HTTP requests to the backend. Why it matters: - Demonstrates
+how a separate client consumes the API. - Keeps user interaction
+separate from financial business logic. - Does not connect directly to
+PostgreSQL.
+
+tests/ The automated test suite. Why it matters: - Verifies expected
+behavior and financial invariants. - Helps detect regressions when the
+backend changes. - Provides evidence that critical failure paths are
+handled.
+
+.env Local environment configuration, such as database connection
+settings. Why it matters: - Keeps environment-specific configuration out
+of source code. - May contain credentials and must not be committed or
+shared publicly.
+
+.gitignore Lists files and directories Git should ignore. Why it
+matters: - Helps prevent committing .venv, .env, caches, and other local
+artifacts. - Reduces the risk of exposing secrets or adding generated
+files.
+
+requirements.txt Python dependency list. Why it matters: - Documents the
+packages required to run the project. - Allows another developer or
+environment to install the dependencies. - Should be kept aligned with
+the packages the project actually uses.
+
+README.md Project overview and usage documentation. Why it matters: -
+Gives contributors and reviewers an entry point. - Explains setup,
+architecture, features, and how to run tests. - Should describe
+implemented behavior accurately and distinguish future plans from
+existing functionality.
+
+BACKEND PACKAGE — app/
+
+app/init.py Marks app as a Python package and may expose package-level
+initialization. Why it matters: - Supports imports such as app.main and
+app.services. - Helps Python resolve the backend package consistently.
+
+app/main.py FastAPI application entry point. Previously described
+responsibilities: - Creates/configures the FastAPI application. -
+Defines the application lifespan. - Initializes database structures
+using the project’s current startup mechanism. - Initializes the
+EXTERNAL_FUNDING system account. - Registers the users, accounts, and
+transfers routers. - Exposes the health endpoint. Why it matters: - It
+is the composition point that connects the API, database lifecycle, and
+application startup. - It should coordinate components rather than
+contain detailed accounting rules.
+
+app/assets.py An asset-related backend module was present in the latest
+directory diagram. Its exact contents and responsibility were not
+confirmed in the reviewed code. Why it matters: - It is part of the
+asset-related project structure. - Its role should be documented from
+the actual source before claiming it is an API router, model, service,
+or registry implementation. - Do not confuse this file with a confirmed
+app/api/assets.py router; that router was not confirmed.
+
+API LAYER — app/api/
+
+app/api/init.py Marks the API directory as a Python package. Why it
+matters: - Supports imports of API router modules.
+
+app/api/users.py User-related HTTP endpoints. Previously reviewed
+behavior includes user creation and retrieval. Why it matters: - Defines
+how external clients interact with user functionality. - Translates HTTP
+requests into calls to backend services. - Maps service outcomes to HTTP
+responses.
+
+app/api/accounts.py Account-related HTTP endpoints. Previously reviewed
+behavior includes: - Creating accounts. - Retrieving an account by ID. -
+Listing accounts belonging to a user. - Checking that the user exists
+before listing that user’s accounts. - Committing successful operations
+at the API transaction boundary. Why it matters: - Exposes account
+functionality over HTTP. - Keeps HTTP concerns and response codes out of
+the core service logic.
+
+app/api/transfers.py Transfer-related HTTP endpoints. Previously
+reviewed behavior includes: - Accepting transfer requests. - Calling the
+transfer service. - Committing successful operations. - Mapping
+duplicate-reference IntegrityError to HTTP 409. - Mapping business
+ValueError to HTTP 400. - Returning transfer history/list results with a
+bounded limit. Why it matters: - Provides the external interface for
+financial transfer operations. - Owns the request-level transaction
+boundary while delegating financial rules to services.
+
+No app/api/assets.py or app/api/ledger.py router was confirmed in the
+previously reviewed structure. Do not document those as existing unless
+they are present in the current repository.
+
+DATABASE PACKAGE — app/database/
+
+app/database/init.py Marks the database directory as a Python package.
+Why it matters: - Supports imports from the database package.
+
+app/database/connection.py Normal application database configuration.
+Previously described responsibilities: - Defines the SQLAlchemy
+engine. - Defines the declarative Base used by ORM models. - Defines the
+application session factory. - Provides the get_db dependency used by
+API routes. Why it matters: - Centralizes how the application connects
+to PostgreSQL. - Provides controlled database sessions to requests. -
+Separates connection management from business logic.
+
+app/database/test_connection.py Separate test database configuration.
+Previously described responsibilities: - Creates/configures the test
+database engine and session factory. - Includes a safety check requiring
+the expected test database name nkchain_test. Why it matters: - Helps
+prevent automated tests from modifying the normal application
+database. - Allows test fixtures to create isolated test schemas and
+sessions. - Is important for repeatable and safe testing.
+
+app/database/initialization.py System account initialization logic.
+Previously reviewed behavior: - Initializes the EXTERNAL_FUNDING SYSTEM
+account. - Reuses an existing valid account rather than creating
+duplicates. - Raises an error if the reserved code exists with the wrong
+account type. - Flushes changes but does not commit. Why it matters: -
+Establishes the system account required by the funding service. - Keeps
+initialization compatible with a caller-owned transaction. - Avoids
+silently committing part of application startup work.
+
+ORM MODELS — app/models/
+
+app/models/init.py Model package initializer. Why it matters: - May
+import model classes so SQLAlchemy metadata registration sees them. -
+Helps ensure all model tables are known when metadata is created. - The
+exact imports should be checked in the current file.
+
+app/models/user.py SQLAlchemy User model. Why it matters: - Represents
+users in the database. - Provides the user relationship needed by USER
+accounts.
+
+app/models/account.py SQLAlchemy Account model. Known design: - Supports
+USER and SYSTEM account types. - USER accounts require a user_id and
+must not have a system code. - SYSTEM accounts require a code and must
+not have a user_id. - System codes are unique. Why it matters: -
+Represents the entities whose balances are tracked by the ledger. -
+Separates customer accounts from internal system accounts. - Database
+constraints protect account invariants.
+
+app/models/asset.py SQLAlchemy Asset model. Known fields include symbol,
+name, decimal_places, and is_active. Known behavior: - Asset symbols are
+unique. - Decimal precision is constrained to the supported range 0–18.
+Why it matters: - Allows the ledger to support registered assets without
+hardcoding a small list of currencies into transfer logic. - Defines the
+precision used to validate monetary amounts. - Retains asset metadata
+for historical ledger records.
+
+app/models/ledger/ The ledger model subpackage. Why it matters: - Groups
+the transaction and entry models that represent financial movements. -
+Separates the overall transaction record from its individual postings.
+
+app/models/ledger/init.py Marks the ledger directory as a Python package
+and may expose ledger model classes. Why it matters: - Supports clean
+imports and model registration. - Check its actual imports before
+relying on it for metadata registration.
+
+app/models/ledger/transaction.py SQLAlchemy LedgerTransaction model.
+Known design includes: - Unique transaction reference. - Status values
+previously described as PENDING, COMPLETED, and FAILED. - Timestamp
+information. Why it matters: - Represents the overall financial
+operation. - Provides a reference that groups the corresponding ledger
+entries. - The unique reference prevents duplicate transaction records
+with the same reference.
+
+app/models/ledger/entry.py SQLAlchemy LedgerEntry model. Known design
+includes: - Foreign keys to transaction, account, and asset. - Debit and
+credit numeric values. - A constraint requiring a valid one-sided debit
+or credit entry. - An account-and-asset index. Why it matters: - Records
+the individual accounting movements. - Provides the source data used to
+derive account balances. - Connects every posting to its transaction,
+account, and asset.
+
+PYDANTIC SCHEMAS — app/schemas/
+
+app/schemas/init.py Marks the schemas directory as a Python package. Why
+it matters: - Supports imports of request and response schema modules.
+
+app/schemas/user.py Pydantic schemas for user requests and responses.
+Why it matters: - Validates user input at the API boundary. - Defines
+the structure of user data returned to clients. - Prevents malformed
+input from reaching service logic.
+
+app/schemas/account.py Pydantic schemas for account requests and
+responses. Why it matters: - Validates account-related request data. -
+Defines consistent account response structures. - Keeps API
+serialization separate from ORM implementation.
+
+app/schemas/transfer.py Pydantic schemas for transfer requests and
+responses. Why it matters: - Defines the accepted transfer payload. -
+Validates fields before the service performs financial operations. -
+Provides a stable API contract for clients. - Exact field names should
+be read from the current file rather than inferred from diagrams.
+
+BUSINESS SERVICES — app/services/
+
+app/services/init.py Marks the services directory as a Python package.
+Why it matters: - Supports imports of business service modules.
+
+app/services/user_service.py User business operations. Previously
+reviewed behavior includes user creation and retrieval. Why it
+matters: - Keeps user-related operations out of the HTTP router. -
+Allows user functionality to be tested independently of the API.
+
+app/services/account_service.py Account business operations. Previously
+reviewed behavior includes account creation, retrieval, and listing user
+accounts. Why it matters: - Coordinates account-related operations. -
+Applies account rules independently of HTTP request handling.
+
+app/services/asset_service.py Asset Registry business operations. Known
+responsibilities include: - Normalizing asset symbols. - Registering and
+retrieving assets. - Resolving active assets for new transactions. -
+Resolving inactive assets when historical balance queries require them.
+Why it matters: - Centralizes asset validation and metadata lookup. -
+Prevents transfer logic from relying on hardcoded asset symbols. -
+Enforces asset-specific decimal precision rules.
+
+app/services/transfer_service.py Transfer orchestration service.
+Previously reviewed behavior includes: - Coordinating transfer
+creation. - Generating a UUID-based reference when one is not
+supplied. - Delegating financial accounting to the ledger service. Why
+it matters: - Keeps the high-level transfer workflow separate from
+lower-level ledger mechanics. - Provides a reusable service entry
+point. - Does not itself commit the database transaction.
+
+app/services/ledger_service.py Core financial logic. Previously reviewed
+responsibilities include: - Creating transfer transactions and their
+debit/credit entries. - Deriving account balances from ledger entries. -
+Funding a USER account through the EXTERNAL_FUNDING system account. -
+Validating account types, asset status, amount, and decimal precision. -
+Locking accounts in ascending ID order with PostgreSQL row-level
+locks. - Checking available funds. - Verifying that total debits equal
+total credits. - Flushing changes without committing. Why it matters: -
+It is the core financial engine of NKChain. - Protects the ledger’s
+accounting invariants. - Keeps balances derived from immutable-style
+ledger records rather than mutable account balance fields. - Leaves
+commit/rollback ownership with the caller.
+
+TERMINAL CLIENT — client/
+
+client/init.py Marks the client directory as a Python package. Why it
+matters: - Supports running the client as a module, for example python
+-m client.main.
+
+client/main.py Terminal application entry point and menu. Known
+capabilities previously described include user/account operations,
+transfers, and transaction listing. Why it matters: - Coordinates the
+terminal user experience. - Connects menu choices to API-client
+operations. - Should not implement the financial rules itself.
+
+client/api_client.py HTTPX wrapper for communicating with the FastAPI
+backend. Why it matters: - Centralizes HTTP requests. - Avoids
+duplicating request construction across menu handlers. - Keeps the
+client communicating through the API instead of connecting directly to
+PostgreSQL.
+
+client/config.py Client configuration, including API base URL and
+request timeout. Why it matters: - Keeps environment-specific API
+settings out of request logic. - Makes it easier to point the client at
+different backend environments.
+
+client/display.py Rich terminal prompts, formatting, and output helpers.
+Why it matters: - Separates presentation from API communication. - Keeps
+the menu code easier to read and maintain. - Provides a consistent
+terminal experience.
+
+AUTOMATED TESTS — tests/
+
+tests/conftest.py Shared Pytest fixtures. Previously described
+responsibilities include: - Database setup and teardown. - Test session
+creation. - HTTPX TestClient creation. - FastAPI dependency overrides
+for the test database. Why it matters: - Avoids repeating setup code in
+every test module. - Provides a controlled and isolated test
+environment.
+
+tests/test_users.py Tests user-related behavior. Why it matters: -
+Protects user creation, retrieval, and validation from regressions.
+
+tests/test_accounts.py Tests account-related behavior. Why it matters: -
+Verifies account creation, retrieval, listing, and account constraints.
+
+tests/test_assets.py Tests Asset Registry behavior. Why it matters: -
+Verifies symbol handling, active/inactive behavior, precision, and asset
+validation.
+
+tests/test_initialization.py Tests system account initialization. Why it
+matters: - Protects startup behavior and prevents duplicate or
+incorrectly typed system accounts.
+
+tests/test_ledger.py Tests ledger behavior. Why it matters: - Verifies
+debit/credit rules, balance calculations, and financial invariants.
+
+tests/test_transfers.py Tests transfer behavior. Why it matters: -
+Verifies transfer validation, duplicate-reference handling, and
+correctness of the resulting financial records.
+
+NOTE: The test filenames above are the seven files previously confirmed.
+The specific test functions and their current coverage should be checked
+in the repository before treating this as a coverage report.
+
+HOW THE COMPONENTS FIT TOGETHER
+
+Typical customer transfer path:
+
+Terminal client -> HTTPX client -> FastAPI transfer API -> transfer
+service -> asset service for asset validation -> ledger service for
+financial rules -> SQLAlchemy models -> PostgreSQL
+
+The API owns the request-level commit/rollback boundary. The services
+validate and flush but do not commit. The ledger entries are the source
+of truth for balances.
+
+Testing path:
+
+Pytest -> tests/conftest.py fixtures -> HTTPX TestClient -> FastAPI
+dependency override -> test database session -> dedicated PostgreSQL
+test database
+
+The test database should remain isolated from the normal application
+database.
+
+IMPORTANT IMPLEMENTATION BOUNDARIES
+
+The following distinctions should remain clear in project documentation
+and interviews:
+
+-   Duplicate-reference rejection is not full idempotency replay.
+-   The current transfer flow is an internal ledger operation, not
+    confirmed blockchain broadcasting or on-chain settlement.
+-   Authentication and authorization were not confirmed as implemented.
+-   Funding exists at the service level, but a funding API route was not
+    confirmed.
+-   Balance and ledger-history API routes were not confirmed.
+-   An asset API router was not confirmed.
+-   The terminal client does not connect directly to PostgreSQL.
+-   The service layer does not own commit/rollback.
+-   Balances are derived from ledger entries, not mutable account
+    balance columns.
+-   The exact purpose of app/assets.py needs confirmation from its
+    source.
+
+Use this guide as an architecture reference, then update it whenever the
+actual repository structure or implementation changes.
