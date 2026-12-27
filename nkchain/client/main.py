@@ -285,11 +285,15 @@ def admin_asset_register(symbol:str,name:str,decimals:int=typer.Option(...,min=0
 
 
 @admin_assets.command("activate")
-def admin_asset_activate(symbol:str): _run(lambda api:api.set_asset_active(symbol,True))
+def admin_asset_activate(symbol: str, yes: bool = typer.Option(False, "--yes")):
+    if yes or Confirm.ask("Activate " + symbol.upper() + "?", default=False):
+        _run(lambda api: api.set_asset_active(symbol, True))
 
 
 @admin_assets.command("deactivate")
-def admin_asset_deactivate(symbol:str): _run(lambda api:api.set_asset_active(symbol,False))
+def admin_asset_deactivate(symbol: str, yes: bool = typer.Option(False, "--yes")):
+    if yes or Confirm.ask("Deactivate " + symbol.upper() + "?", default=False):
+        _run(lambda api: api.set_asset_active(symbol, False))
 
 
 @admin_users.command("list")
@@ -297,8 +301,9 @@ def admin_users_list(): _run(lambda api:api.list_users())
 
 
 @admin_users.command("verify")
-def admin_user_verify(user_id:int,verified:bool=typer.Option(True,"--verified/--unverified")):
-    if Confirm.ask(f"Set user {user_id} verified={verified}?",default=False):
+def admin_user_verify(user_id: int, verified: bool=typer.Option(True,"--verified/--unverified"),
+                      yes: bool=typer.Option(False,"--yes")):
+    if yes or Confirm.ask(f"Set user {user_id} verified={verified}?",default=False):
         _run(lambda api:api.verify_user(user_id,verified))
 
 
