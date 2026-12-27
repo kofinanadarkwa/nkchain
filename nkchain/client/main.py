@@ -111,7 +111,7 @@ def _dashboard():
             modules = [label for perm,label in [
                 ("account:read","Accounts"),("transfer:create","Transfers"),
                 ("balance:read","Balances"),("asset:read","Asset registry"),
-                ("user:read","User administration"),("audit:read","Administrative audit log")]
+                ("asset:create","Asset administration"),("user:read","User administration"),("transaction:reverse","Transaction reversal"),("audit:read","Administrative audit log")]
                 if perm in permissions]
             table = Table(title="Available operations")
             table.add_column("No."); table.add_column("Module")
@@ -288,3 +288,9 @@ def system_version(): _show({"cli_version":"1.0.0"},"NKChain CLI")
 
 if __name__ == "__main__":
     app()
+
+
+@admin_app.command('reverse-transaction')
+def admin_reverse_transaction(transaction_id: int, reference: str = typer.Option(..., prompt=True)):
+    if Confirm.ask('Post a compensating reversal?', default=False):
+        _run(lambda api: api.reverse_transaction(transaction_id, reference))
