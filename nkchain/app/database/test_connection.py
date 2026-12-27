@@ -36,6 +36,13 @@ database_name = make_url(TEST_DATABASE_URL).database
 if database_name != "nkchain_test":
     raise ValueError("Refusing to connect to a non-test database")
 
+# The schema fixture drops tables. A name check alone is insufficient if
+# production and test configuration accidentally point to the same URL.
+application_database_url = os.getenv("DATABASE_URL")
+if application_database_url:
+    if make_url(application_database_url).render_as_string(hide_password=False) == make_url(TEST_DATABASE_URL).render_as_string(hide_password=False):
+        raise ValueError("TEST_DATABASE_URL must not point to DATABASE_URL")
+
 
 test_engine = create_engine(TEST_DATABASE_URL)
 
