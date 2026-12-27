@@ -102,7 +102,7 @@ Provision the first verified administrator locally:
 python -m scripts.provision_admin
 ```
 
-The command prompts for a username and password. Administrator elevation is deliberately not exposed as a public HTTP operation.
+The command prompts for a username and password. Administrator elevation is deliberately not exposed as a public HTTP operation. For an existing non-admin customer, use `python -m scripts.set_user_password` to provision a password without changing their role or verification state.
 
 Users register through `POST /users/` and obtain a bearer token through `POST /auth/token`. Authenticated requests must send `Authorization: Bearer <access_token>`.
 
