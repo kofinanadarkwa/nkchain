@@ -47,5 +47,7 @@ jobs:
         run: PGPASSWORD=postgres psql -h localhost -U postgres -d nkchain -c 'CREATE DATABASE nkchain_test;'
       - name: Validate migration against a fresh database
         run: alembic upgrade head
+      - name: Check Python syntax
+        run: python -m compileall -q app client scripts migrations
       - name: Run test suite
         run: python -m pytest -v
