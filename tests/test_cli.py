@@ -155,7 +155,7 @@ def test_guest_home_menu_is_rendered_once(monkeypatch):
 
     rendered = output.getvalue()
     assert rendered.count("Welcome to NKChain") == 1
-    assert "About NKChain" in rendered
+    assert "Balances are derived from double-entry ledger postings" in rendered
 
 
 def test_unverified_dashboard_home_menu_is_rendered_once(monkeypatch):
@@ -202,7 +202,8 @@ def test_unverified_dashboard_home_menu_is_rendered_once(monkeypatch):
     rendered = output.getvalue()
     assert rendered.count("NKChain Financial Operations") == 1
     assert rendered.count("Account status") == 1
-    assert "Profile" in rendered
+    assert "pending_customer" in rendered
+    assert "SMOKE" in rendered
     assert "Registered assets" in rendered
 
 
