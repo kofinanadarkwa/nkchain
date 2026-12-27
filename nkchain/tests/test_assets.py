@@ -247,3 +247,15 @@ def test_get_asset_by_symbol_returns_inactive_asset(db):
 
     assert retrieved_asset.id == asset.id
     assert retrieved_asset.is_active is False
+
+
+def test_validate_asset_amount_rejects_numeric_integer_overflow(db):
+    asset = register_asset(
+        db=db,
+        symbol="USDT",
+        name="Tether USD",
+        decimal_places=18,
+    )
+
+    with pytest.raises(ValueError, match="maximum precision"):
+        validate_asset_amount(asset, Decimal("1" + "0" * 20))
