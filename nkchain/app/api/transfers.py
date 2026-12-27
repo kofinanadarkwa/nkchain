@@ -1,56 +1,30 @@
+"""Transfer endpoints; identity and ownership checks precede ledger posting."""
 
-"""
-This module exposes HTTP endpoints for ledger transfers.
-
-The API layer accepts transfer requests, delegates business logic to
-the transfer service, manages the database transaction boundary and
-translates service outcomes into HTTP responses.
-
-The ledger remains the ultimate source of truth for account balances.
-"""
-
-from fastapi import APIRouter, Depends, HTTPException, status
-
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.security import get_current_user
 from app.database.connection import get_db
+from app.models.account import Account
+from app.models.ledger.entry import LedgerEntry
 from app.models.ledger.transaction import LedgerTransaction
+from app.models.user import User
 from app.schemas.transfer import TransferCreate, TransferResponse
 from app.services.transfer_service import transfer_funds
 
-
-router = APIRouter(
-    prefix="/transfers",
-    tags=["Transfers"],
-)
+router = APIRouter(prefix="/transfers", tags=["Transfers"])
 
 
 @router.post("/", response_model=TransferResponse)
 def create_transfer_endpoint(
     transfer_data: TransferCreate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
-    """
-    Accepts a transfer request and translates service outcomes into HTTP responses.
-
-    Args:
-        transfer_data: Validated transfer details supplied by the client.
-        db: SQLAlchemy session provided by the database dependency.
-
-    Returns:
-        TransferResponse containing the transaction ID, reference and status.
-
-    Important behaviour:
-        - Delegates transfer coordination to the transfer service.
-        - Commits the transaction only after the service succeeds.
-        - Rolls back the database transaction if an error occurs.
-        - Converts application-level errors into appropriate HTTP responses.
-
-    The API owns the database transaction boundary so that the transaction
-    record and its associated ledger entries are committed atomically.
-    """
-
+    sender = db.query(Account).filter(Account.id == transfer_data.sender_account_id).first()
+    if sender is None or sender.user_id != current_user.id or sender.account_type != "USER":
+        raise HTTPException(status_code=404, detail="Sender account not found")
     try:
         transaction = transfer_funds(
             db=db,
@@ -60,27 +34,18 @@ def create_transfer_endpoint(
             amount=transfer_data.amount,
             reference=transfer_data.reference,
         )
-
-        # The transaction record and both ledger entries must be committed
-        # together. A failure must not leave a partially recorded transfer.
         db.commit()
         db.refresh(transaction)
-
-    except IntegrityError as error:
+    except IntegrityError as exc:
         db.rollback()
-
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="The transfer conflicts with an existing record or database constraint.",
-        ) from error
-
-    except ValueError as error:
+        # A concurrent duplicate key may win the insert race. The caller can
+        # safely retry; the persisted fingerprint prevents changed-payload reuse.
+        raise HTTPException(status_code=409, detail="Idempotency reference conflict; retry with the same request") from exc
+    except ValueError as exc:
         db.rollback()
-
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(error),
-        ) from error
+        message = str(exc)
+        code = 409 if "Idempotency reference" in message else 400
+        raise HTTPException(status_code=code, detail=message) from exc
 
     return TransferResponse(
         transaction_id=transaction.id,
@@ -91,44 +56,23 @@ def create_transfer_endpoint(
 
 @router.get("/")
 def list_transactions(
-    limit: int = 100,
+    limit: int = Query(default=100, ge=1, le=500),
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
-    """
-    Returns the most recent ledger transactions, with the newest first.
-
-    Args:
-        limit: Maximum number of transactions to return.
-        db: SQLAlchemy session provided by the database dependency.
-
-    Returns:
-        A list of transaction details.
-
-    The limit is restricted to prevent unnecessarily large database queries.
-    """
-
-    if limit < 1 or limit > 500:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="limit must be between 1 and 500",
-        )
-
+    # Restrict history to transactions touching one of the caller's accounts.
     rows = (
         db.query(LedgerTransaction)
-        .order_by(
-            LedgerTransaction.created_at.desc(),
-            LedgerTransaction.id.desc(),
-        )
+        .join(LedgerEntry, LedgerEntry.transaction_id == LedgerTransaction.id)
+        .join(Account, Account.id == LedgerEntry.account_id)
+        .filter(Account.user_id == current_user.id)
+        .distinct()
+        .order_by(LedgerTransaction.created_at.desc(), LedgerTransaction.id.desc())
         .limit(limit)
         .all()
     )
-
     return [
-        {
-            "id": row.id,
-            "reference": row.reference,
-            "status": row.status,
-            "created_at": row.created_at.isoformat(),
-        }
+        {"id": row.id, "reference": row.reference, "status": row.status,
+         "created_at": row.created_at.isoformat()}
         for row in rows
     ]
