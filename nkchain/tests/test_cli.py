@@ -14,7 +14,7 @@ def test_cli_help_lists_command_groups():
     assert "admin" in result.stdout
 
 
-def test_cli_system_version_runs_without_backend():
-    result = runner.invoke(app, ["system", "version"])
+def test_cli_system_version_supports_json_output():
+    result = runner.invoke(app, ["--output", "json", "system", "version"])
     assert result.exit_code == 0
-    assert "1.0.0" in result.stdout
+    assert json.loads(result.stdout)["cli_version"] == "1.0.0"
