@@ -24,12 +24,15 @@ def _request_fingerprint(
     amount: Decimal,
 ) -> str:
     """Hash the normalized business payload to detect key reuse with changed data."""
+    amount_text = format(amount, "f")
+    if "." in amount_text:
+        amount_text = amount_text.rstrip("0").rstrip(".")
     canonical = json.dumps(
         {
             "sender_account_id": sender_account_id,
             "receiver_account_id": receiver_account_id,
             "asset": asset.strip().upper(),
-            "amount": format(amount.normalize(), "f"),
+            "amount": amount_text,
         },
         sort_keys=True,
         separators=(",", ":"),
