@@ -45,6 +45,7 @@ This branch extends the previous security and ledger-hardening release. It does 
 
 ```bash
 python -m pip install -r requirements.txt
+python -m pip install -e .
 alembic upgrade head
 ```
 
@@ -81,7 +82,7 @@ API documentation: `http://127.0.0.1:8000/docs`
 
 ## Hybrid terminal
 
-Install the project dependencies, then run:
+Install the project dependencies and the editable package (which registers the nkchain console command), then run:
 
 ```bash
 python -m client.main
