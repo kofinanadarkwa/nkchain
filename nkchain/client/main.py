@@ -164,9 +164,13 @@ def _dashboard():
                         if Confirm.ask("Register this asset?", default=False):
                             _show(api.register_asset(symbol, name, decimals))
                     elif action == "2":
-                        _show(api.set_asset_active(Prompt.ask("Symbol"), True))
+                        symbol = Prompt.ask("Symbol").upper()
+                        if Confirm.ask("Activate " + symbol + "?", default=False):
+                            _show(api.set_asset_active(symbol, True))
                     elif action == "3":
-                        _show(api.set_asset_active(Prompt.ask("Symbol"), False))
+                        symbol = Prompt.ask("Symbol").upper()
+                        if Confirm.ask("Deactivate " + symbol + "?", default=False):
+                            _show(api.set_asset_active(symbol, False))
                 elif selected == "Transaction reversal":
                     txid = IntPrompt.ask("Original transaction ID")
                     ref = Prompt.ask("Unique reversal reference", default="reversal-" + str(uuid4()))
