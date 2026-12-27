@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app.database.connection import Base, SessionLocal, engine
+from app.database.connection import SessionLocal, engine
 from app.database.initialization import initialize_system_accounts
 from app.models import User, Account, Asset, LedgerTransaction, LedgerEntry
 from app.api.auth import router as auth_router
@@ -16,11 +16,9 @@ from app.api.assets import router as assets_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # create_all remains a compatibility safety net for fresh/local setups;
-    # production schema evolution is handled by additive Alembic migrations.
-    database_engine = getattr(app.state, "database_engine", engine)
+    # Schema changes are explicit Alembic operations; application startup must
+    # not silently mutate a live financial database.
     session_factory = getattr(app.state, "session_factory", SessionLocal)
-    Base.metadata.create_all(bind=database_engine)
     db = session_factory()
     try:
         initialize_system_accounts(db)
