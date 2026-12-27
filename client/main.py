@@ -70,6 +70,31 @@ def _show(value, title="NKChain"):
         console.print(Panel.fit(str(value), title=title, border_style="cyan"))
 
 
+
+
+def _menu(title: str, options: list[tuple[str, str]], default: str = "0") -> str:
+    """Render a consistent vertical menu and return the selected option key.
+
+    Interactive menus use a Rich table so choices remain readable in narrow
+    terminals. This is presentation only; API authorization remains authoritative.
+    """
+    if not options:
+        raise ValueError("A menu must contain at least one option.")
+
+    choices = [key for key, _label in options]
+    if default not in choices:
+        raise ValueError("The default menu choice must be one of the displayed options.")
+
+    table = Table(show_header=True, header_style="bold cyan")
+    table.add_column("Option", style="bold cyan", justify="center", width=8)
+    table.add_column("Action")
+    for key, label in options:
+        table.add_row(key, label)
+
+    console.print(Panel(table, title=title, border_style="cyan"))
+    return Prompt.ask("Select an option", choices=choices, default=default).upper()
+
+
 def _guest_then_dashboard():
     api = NKChainClient()
     try:
@@ -77,8 +102,15 @@ def _guest_then_dashboard():
         while True:
             console.print(Panel("A multi-asset ledger and settlement platform.",
                                 title="Welcome to NKChain", border_style="cyan"))
-            choice = Prompt.ask("1. Create profile  2. Sign in  3. About  0. Exit",
-                                choices=["0","1","2","3"], default="0")
+            choice = _menu(
+                "Welcome menu",
+                [
+                    ("1", "Create profile"),
+                    ("2", "Sign in"),
+                    ("3", "About"),
+                    ("0", "Exit"),
+                ],
+            )
             if choice == "0": return
             if choice == "3":
                 _show("Balances are derived from double-entry ledger postings. Transfers are atomic and use stable idempotency references.", "About NKChain")
@@ -114,7 +146,14 @@ def _dashboard():
             console.print(Panel(f"Welcome, {user['username']} | {'VERIFIED' if user['is_verified'] else 'PENDING VERIFICATION'}",
                                 title="NKChain Financial Operations"))
             if not user["is_verified"]:
-                choice = Prompt.ask("1. Profile  2. Refresh verification  0. Sign out", choices=["0","1","2"], default="0")
+                choice = _menu(
+                    "Account status",
+                    [
+                        ("1", "View profile"),
+                        ("2", "Refresh verification status"),
+                        ("0", "Sign out"),
+                    ],
+                )
                 if choice == "0":
                     try: api.logout()
                     except APIError: pass
@@ -130,12 +169,12 @@ def _dashboard():
                 ("balance:read","Balances"),("asset:read","Asset registry"),
                 ("asset:create","Asset administration"),("user:read","User administration"),("transaction:reverse","Transaction reversal"),("audit:read","Administrative audit log")]
                 if perm in permissions]
-            table = Table(title="Available operations")
-            table.add_column("No."); table.add_column("Module")
-            for i,label in enumerate(modules,1): table.add_row(str(i),label)
-            table.add_row("P","Profile and security"); table.add_row("0","Sign out")
-            console.print(table)
-            choice = Prompt.ask("Select", default="0")
+            menu_options = [(str(i), label) for i, label in enumerate(modules, 1)]
+            menu_options.extend([
+                ("P", "Profile and security"),
+                ("0", "Sign out"),
+            ])
+            choice = _menu("Available operations", menu_options)
             if choice == "0":
                 try: api.logout()
                 except (APIError, RuntimeError, ValueError) as exc: console.print(f"[yellow]Revocation warning: {exc}[/yellow]")
@@ -149,12 +188,28 @@ def _dashboard():
                 console.print("[yellow]Choose a displayed option.[/yellow]"); continue
             try:
                 if selected == "Accounts":
-                    action=Prompt.ask("1. Create  2. List  3. View  0. Back",choices=["0","1","2","3"])
+                    action = _menu(
+                        "Accounts",
+                        [
+                            ("1", "Create account"),
+                            ("2", "List my accounts"),
+                            ("3", "View account"),
+                            ("0", "Back"),
+                        ],
+                    )
                     if action=="1" and Confirm.ask("Create an account?",default=False): _show(api.create_account())
                     elif action=="2": _show(api.list_user_accounts())
                     elif action=="3": _show(api.get_account(IntPrompt.ask("Account ID")))
                 elif selected == "Transfers":
-                    action=Prompt.ask("1. Initiate  2. History  3. Inspect reference  0. Back",choices=["0","1","2","3"])
+                    action = _menu(
+                        "Transfers",
+                        [
+                            ("1", "Initiate transfer"),
+                            ("2", "Transaction history"),
+                            ("3", "Inspect transfer reference"),
+                            ("0", "Back"),
+                        ],
+                    )
                     if action=="1":
                         sender=IntPrompt.ask("Sender account"); receiver=IntPrompt.ask("Recipient account")
                         asset=Prompt.ask("Asset").upper(); amount=Prompt.ask("Amount")
@@ -168,7 +223,15 @@ def _dashboard():
                     _show(api.balances(IntPrompt.ask("Account ID")),"Ledger-derived balances")
                 elif selected == "Asset registry": _show(api.list_assets())
                 elif selected == "Asset administration":
-                    action = Prompt.ask("1. Register  2. Activate  3. Deactivate  0. Back", choices=["0","1","2","3"])
+                    action = _menu(
+                        "Asset administration",
+                        [
+                            ("1", "Register new asset"),
+                            ("2", "Activate an asset"),
+                            ("3", "Deactivate an asset"),
+                            ("0", "Back"),
+                        ],
+                    )
                     if action == "1":
                         symbol = Prompt.ask("Symbol").upper()
                         name = Prompt.ask("Asset name")
@@ -191,9 +254,13 @@ def _dashboard():
                         _show(api.reverse_transaction(txid, ref))
                 elif selected == "User administration":
                     _show(api.list_users(),"Users")
-                    action = Prompt.ask(
-                        "1. Change verification  2. Provision password  0. Back",
-                        choices=["0", "1", "2"], default="0"
+                    action = _menu(
+                        "User administration",
+                        [
+                            ("1", "Change user verification"),
+                            ("2", "Provision user password"),
+                            ("0", "Back"),
+                        ],
                     )
                     if action == "1":
                         uid = IntPrompt.ask("User ID")
