@@ -163,3 +163,44 @@ def test_timeout_is_reported_without_suggesting_blind_transfer_retry(client_fact
     api = client_factory(handler)
     with pytest.raises(APIError, match="check its original reference before retrying"):
         api.transfer(1, 2, "USDC", "1.00", "stable-reference")
+
+
+
+def test_client_endpoints_are_present_in_backend_openapi():
+    """Catch client/backend route drift even when mocked HTTP calls still pass."""
+    from app.main import app as backend_app
+
+    operations = {
+        ("GET", "/health"),
+        ("POST", "/auth/register"),
+        ("POST", "/auth/login"),
+        ("GET", "/auth/me"),
+        ("GET", "/auth/permissions"),
+        ("POST", "/auth/logout"),
+        ("GET", "/users/"),
+        ("PATCH", "/users/{user_id}/verification"),
+        ("PATCH", "/users/{user_id}/password"),
+        ("POST", "/accounts/"),
+        ("GET", "/accounts/{account_id}"),
+        ("GET", "/accounts/"),
+        ("GET", "/accounts/{account_id}/balances"),
+        ("POST", "/transfers/"),
+        ("GET", "/transfers/"),
+        ("GET", "/transfers/{reference}"),
+        ("GET", "/assets/"),
+        ("GET", "/assets/{symbol}"),
+        ("POST", "/assets/"),
+        ("PATCH", "/assets/{symbol}/activate"),
+        ("PATCH", "/assets/{symbol}/deactivate"),
+        ("POST", "/transfers/{transaction_id}/reverse"),
+        ("GET", "/admin/audit-logs"),
+    }
+    paths = backend_app.openapi()["paths"]
+
+    missing = sorted(
+        f"{method} {path}"
+        for method, path in operations
+        if path not in paths or method.lower() not in paths[path]
+    )
+
+    assert not missing, "Client calls have no matching backend route: " + ", ".join(missing)
