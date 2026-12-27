@@ -1,14 +1,13 @@
-
 """
-This module coordinates application-level transfer operations.
+Coordinates transfer requests and retry safety.
 
-It connects the transfer request to the ledger service, which is
-responsible for account locking, balance validation and ledger entries.
-
-The transfer service does not directly manipulate account balances
-or create individual debit and credit entries.
+The ledger service owns financial validation and postings. This layer
+owns request identity so a client retry after a lost response cannot
+create a second movement of funds.
 """
 
+import hashlib
+import json
 from decimal import Decimal
 from uuid import uuid4
 
@@ -16,6 +15,26 @@ from sqlalchemy.orm import Session
 
 from app.models.ledger.transaction import LedgerTransaction
 from app.services.ledger_service import create_transfer
+
+
+def _request_fingerprint(
+    sender_account_id: int,
+    receiver_account_id: int,
+    asset: str,
+    amount: Decimal,
+) -> str:
+    """Hash the normalized business payload to detect key reuse with changed data."""
+    canonical = json.dumps(
+        {
+            "sender_account_id": sender_account_id,
+            "receiver_account_id": receiver_account_id,
+            "asset": asset.strip().upper(),
+            "amount": format(amount, "f"),
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def transfer_funds(
@@ -27,41 +46,37 @@ def transfer_funds(
     reference: str | None = None,
 ) -> LedgerTransaction:
     """
-    Coordinates a transfer between two accounts.
+    Create a transfer once for a caller-supplied reference.
 
-    Args:
-        db: The SQLAlchemy session supplied by the caller.
-        sender_account_id: ID of the account sending funds.
-        receiver_account_id: ID of the account receiving funds.
-        asset: The asset being transferred, such as USDT or USDC.
-        amount: The amount to transfer.
-        reference: Optional caller-provided idempotency reference.
-
-    Returns:
-        The resulting LedgerTransaction.
-
-    Important behaviour:
-        - Generates a reference when the caller does not provide one.
-        - Delegates financial validation and ledger creation to
-          create_transfer().
-        - Does not commit or roll back the database session.
-
-    The caller owns the transaction boundary. This ensures that
-    transaction creation and ledger entries can be committed or
-    rolled back together as one atomic database operation.
+    A missing reference retains compatibility for internal callers, but
+    public API requests should require one because a generated key cannot
+    be reused after a client loses the response.
     """
-
-    # Generate a reference only when the caller has not supplied one.
-    # A caller-provided reference must be preserved for idempotency.
     transaction_reference = (
-        reference if reference is not None
-        else f"transfer-{uuid4()}"
+        reference.strip() if reference is not None else f"transfer-{uuid4()}"
+    )
+    if not transaction_reference:
+        raise ValueError("Transaction reference cannot be empty")
+    if len(transaction_reference) > 100:
+        raise ValueError("Transaction reference cannot exceed 100 characters")
+
+    fingerprint = _request_fingerprint(
+        sender_account_id, receiver_account_id, asset, amount
     )
 
-    # The ledger service handles account existence, account locking,
-    # asset normalization, sufficient-funds validation and balanced
-    # debit/credit entry creation.
-    return create_transfer(
+    existing = (
+        db.query(LedgerTransaction)
+        .filter(LedgerTransaction.reference == transaction_reference)
+        .first()
+    )
+    if existing is not None:
+        if existing.request_hash is None or existing.request_hash != fingerprint:
+            raise ValueError(
+                "Idempotency reference has already been used for a different request"
+            )
+        return existing
+
+    transaction = create_transfer(
         db=db,
         reference=transaction_reference,
         sender_account_id=sender_account_id,
@@ -69,3 +84,6 @@ def transfer_funds(
         asset=asset,
         amount=amount,
     )
+    transaction.request_hash = fingerprint
+    db.flush()
+    return transaction
