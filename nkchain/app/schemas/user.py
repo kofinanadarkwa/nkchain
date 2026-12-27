@@ -1,30 +1,17 @@
+"""Public user request and response contracts; credential hashes are never exposed."""
+
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class UserCreate(BaseModel):
-    """
-    Validates incoming user creation requests.
-
-    Username length is restricted to match the database column.
-    """
-
-    username: str = Field(max_length=50)
+    username: str = Field(min_length=3, max_length=50, pattern=r"^[A-Za-z0-9_.-]+$")
+    password: str = Field(min_length=12, max_length=128)
 
 
 class UserResponse(BaseModel):
-    """
-    Defines the user information returned to the client.
-
-    from_attributes allows Pydantic to construct this response
-    directly from a SQLAlchemy User model instance.
-    """
-
     id: int
     username: str
     created_at: datetime
-
-    model_config = {
-        "from_attributes": True
-    }
+    model_config = ConfigDict(from_attributes=True)
