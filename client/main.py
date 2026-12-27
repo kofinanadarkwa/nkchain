@@ -156,6 +156,7 @@ def _dashboard():
                     [
                         ("1", "View profile"),
                         ("2", "Refresh verification status"),
+                        ("3", "Discover registered assets"),
                         ("0", "Sign out"),
                     ],
                 )
@@ -168,12 +169,19 @@ def _dashboard():
                 if choice == "2":
                     user = api.me()
                     permissions = api.permissions()["permissions"]
+                if choice == "3":
+                    _show(api.list_assets(), "Registered assets")
                 continue
-            modules = [label for perm,label in [
-                ("account:read","Accounts"),("transfer:create","Transfers"),
-                ("balance:read","Balances"),("asset:read","Asset registry"),
-                ("asset:create","Asset administration"),("user:read","User administration"),("transaction:reverse","Transaction reversal"),("audit:read","Administrative audit log")]
-                if perm in permissions]
+            # Asset discovery is public; only registry mutations require admin permissions.
+            modules = ["Asset registry"] + [label for perm, label in [
+                ("account:read", "Accounts"),
+                ("transfer:create", "Transfers"),
+                ("balance:read", "Balances"),
+                ("asset:create", "Asset administration"),
+                ("user:read", "User administration"),
+                ("transaction:reverse", "Transaction reversal"),
+                ("audit:read", "Administrative audit log"),
+            ] if perm in permissions]
             menu_options = [(str(i), label) for i, label in enumerate(modules, 1)]
             menu_options.extend([
                 ("P", "Profile and security"),
@@ -372,11 +380,15 @@ def transfer_get(reference:str): _run(lambda api:api.get_transfer(reference), "t
 
 
 @assets_app.command("list")
-def asset_list(): _run(lambda api:api.list_assets(), "asset:read")
+def asset_list():
+    """List publicly discoverable registered assets."""
+    _run(lambda api: api.list_assets())
 
 
 @assets_app.command("get")
-def asset_get(symbol:str): _run(lambda api:api.get_asset(symbol), "asset:read")
+def asset_get(symbol: str):
+    """Retrieve a publicly discoverable asset by symbol."""
+    _run(lambda api: api.get_asset(symbol))
 
 
 @balances_app.command("get")
