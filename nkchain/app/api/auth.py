@@ -2,12 +2,10 @@
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.security import (
-    create_access_token, get_current_user, get_token_payload,
-    hash_password, verify_password,
-)
+from app.core.security import create_access_token, get_current_user, get_token_payload, verify_password
 from app.database.connection import get_db
 from app.models.user import User
 from app.models.revoked_token import RevokedToken
@@ -28,15 +26,15 @@ class TokenResponse(BaseModel):
 
 
 def permissions_for(user: User) -> list[str]:
-    base = ["profile:read"]
+    permissions = ["profile:read"]
     if not user.is_verified:
-        return base
-    base += ["account:create", "account:read", "transfer:create", "transfer:read",
-             "balance:read", "asset:read", "transaction:read"]
+        return permissions
+    permissions += ["account:create", "account:read", "transfer:create", "transfer:read",
+                    "balance:read", "asset:read", "transaction:read"]
     if user.role == "ADMIN":
-        base += ["asset:create", "asset:activate", "asset:deactivate",
-                 "user:read", "user:verify", "user:credentials", "audit:read"]
-    return sorted(base)
+        permissions += ["asset:create", "asset:activate", "asset:deactivate",
+                        "user:read", "user:verify", "user:credentials", "audit:read"]
+    return sorted(permissions)
 
 
 class ProfileResponse(BaseModel):
@@ -54,32 +52,29 @@ def register(payload: Credentials, db: Session = Depends(get_db)):
         db.commit()
         db.refresh(user)
         return {"id": user.id, "username": user.username, "is_verified": user.is_verified}
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Username is already registered") from exc
     except ValueError as exc:
         db.rollback()
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except Exception as exc:
-        db.rollback()
-        # The unique username constraint is the concurrency-safe duplicate guard.
-        from sqlalchemy.exc import IntegrityError
-        if isinstance(exc, IntegrityError):
-            raise HTTPException(status_code=409, detail="Username is already registered") from exc
-        raise
 
 
 @router.post("/token", response_model=TokenResponse)
-@router.post("/login", response_model=None)
+@router.post("/login")
 def login(payload: Credentials, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.username == payload.username.strip()).first()
     if user is None or not verify_password(payload.password, user.password_hash):
         raise HTTPException(status_code=401, detail="Invalid username or password",
                             headers={"WWW-Authenticate": "Bearer"})
-    token = create_access_token(user)
-    if "/login" in "":  # response shape is selected below by route alias clients
-        pass
-    return {"access_token": token, "token_type": "bearer", "expires_in": 1800,
-            "user": {"id": user.id, "username": user.username, "role": user.role,
-                     "is_verified": user.is_verified, "is_admin": user.role == "ADMIN"},
-            "permissions": permissions_for(user)}
+    return {
+        "access_token": create_access_token(user),
+        "token_type": "bearer",
+        "expires_in": 1800,
+        "user": {"id": user.id, "username": user.username, "role": user.role,
+                 "is_verified": user.is_verified, "is_admin": user.role == "ADMIN"},
+        "permissions": permissions_for(user),
+    }
 
 
 @router.get("/me", response_model=ProfileResponse)
@@ -94,11 +89,9 @@ def current_permissions(user: User = Depends(get_current_user)):
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
-def logout(
-    payload: dict = Depends(get_token_payload),
-    db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
-):
+def logout(payload: dict = Depends(get_token_payload),
+           db: Session = Depends(get_db),
+           _user: User = Depends(get_current_user)):
     # Revocation is stored server-side so logout takes effect before JWT expiry.
     expires = datetime.fromtimestamp(int(payload["exp"]), timezone.utc)
     if db.query(RevokedToken).filter(RevokedToken.jti == payload["jti"]).first() is None:
