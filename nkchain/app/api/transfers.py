@@ -74,7 +74,8 @@ def list_transactions(
     )
     return [
         {"id": row.id, "reference": row.reference, "status": row.status,
-         "created_at": row.created_at.isoformat()}
+         "created_at": row.created_at.isoformat(),
+         "reversal_of_id": row.reversal_of_id}
         for row in rows
     ]
 
@@ -99,6 +100,7 @@ def reverse_transfer_endpoint(
             transaction_id=transaction.id,
             reference=transaction.reference,
             status=transaction.status,
+            reversal_of_id=transaction.reversal_of_id,
         )
     except IntegrityError as exc:
         db.rollback()
