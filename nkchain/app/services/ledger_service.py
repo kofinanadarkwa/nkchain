@@ -35,6 +35,28 @@ from app.services.asset_service import (
 )
 
 
+
+def _assert_transaction_balanced(db: Session, transaction_id: int) -> None:
+    """
+    Enforce double-entry equality independently for every asset.
+
+    Netting unlike assets can hide an accounting imbalance, so each
+    asset represented in a transaction must balance on its own.
+    """
+    balances = (
+        db.query(
+            LedgerEntry.asset_id,
+            func.coalesce(func.sum(LedgerEntry.debit), Decimal("0")),
+            func.coalesce(func.sum(LedgerEntry.credit), Decimal("0")),
+        )
+        .filter(LedgerEntry.transaction_id == transaction_id)
+        .group_by(LedgerEntry.asset_id)
+        .all()
+    )
+    if not balances or any(debits != credits for _, debits, credits in balances):
+        raise ValueError("Ledger transaction is not balanced for every asset")
+
+
 def create_transfer(
     db: Session,
     reference: str,
@@ -149,20 +171,7 @@ def create_transfer(
     # Flush both entries so database constraints are checked.
     db.flush()
 
-    # Verify that the transaction's entries balance.
-    total_debits, total_credits = (
-        db.query(
-            func.coalesce(func.sum(LedgerEntry.debit), Decimal("0")),
-            func.coalesce(func.sum(LedgerEntry.credit), Decimal("0")),
-        )
-        .filter(
-            LedgerEntry.transaction_id == transaction.id
-        )
-        .one()
-    )
-
-    if total_debits != total_credits:
-        raise ValueError("Ledger transaction is not balanced")
+    _assert_transaction_balanced(db, transaction.id)
 
     return transaction
 
@@ -319,19 +328,6 @@ def fund_account(
     # Flush entries so database constraints are checked.
     db.flush()
 
-    # Verify that the funding transaction balances.
-    total_debits, total_credits = (
-        db.query(
-            func.coalesce(func.sum(LedgerEntry.debit), Decimal("0")),
-            func.coalesce(func.sum(LedgerEntry.credit), Decimal("0")),
-        )
-        .filter(
-            LedgerEntry.transaction_id == transaction.id
-        )
-        .one()
-    )
-
-    if total_debits != total_credits:
-        raise ValueError("Ledger transaction is not balanced")
+    _assert_transaction_balanced(db, transaction.id)
 
     return transaction
