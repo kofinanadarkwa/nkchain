@@ -29,7 +29,7 @@ def _request_fingerprint(
             "sender_account_id": sender_account_id,
             "receiver_account_id": receiver_account_id,
             "asset": asset.strip().upper(),
-            "amount": format(amount, "f"),
+            "amount": format(amount.normalize(), "f"),
         },
         sort_keys=True,
         separators=(",", ":"),
