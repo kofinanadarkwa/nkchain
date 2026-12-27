@@ -9,7 +9,7 @@ reference so retries and audits can identify the same operation.
 from datetime import datetime, timezone
 from enum import StrEnum
 
-from sqlalchemy import CheckConstraint, DateTime, String
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.connection import Base
@@ -27,6 +27,7 @@ class LedgerTransaction(Base):
     __tablename__ = "ledger_transactions"
 
     __table_args__ = (
+        UniqueConstraint("reversal_of_id", name="uq_ledger_transactions_reversal_of"),
         CheckConstraint(
             "status IN ('PENDING', 'COMPLETED', 'FAILED')",
             name="check_transaction_status",
@@ -45,6 +46,13 @@ class LedgerTransaction(Base):
     # Nullable preserves compatibility with historical transactions.
     request_hash: Mapped[str | None] = mapped_column(
         String(64),
+        nullable=True,
+    )
+
+    # A compensating transaction points to its original posting; the unique
+    # constraint prevents two independent reversals of the same event.
+    reversal_of_id: Mapped[int | None] = mapped_column(
+        ForeignKey("ledger_transactions.id"),
         nullable=True,
     )
 
