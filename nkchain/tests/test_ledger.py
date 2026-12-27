@@ -14,6 +14,8 @@ also require the EXTERNAL_FUNDING system account.
 """
 
 from decimal import Decimal
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 
 import pytest
 from sqlalchemy.exc import IntegrityError
@@ -28,6 +30,7 @@ from app.services.ledger_service import (
     reverse_transaction,
 )
 from app.database.initialization import initialize_system_accounts
+from app.database.test_connection import TestSessionLocal
 
 
 def create_test_asset(db):
@@ -523,5 +526,54 @@ def test_reversal_rejects_when_recipient_has_spent_the_funds(db):
 
     with pytest.raises(ValueError, match="Insufficient USDT balance"):
         reverse_transaction(db, original.id, "cannot-reverse-spent-funds")
+
+
+
+
+def test_concurrent_transfers_cannot_overspend_same_account(db):
+    create_test_asset(db)
+    sender, receiver_one, receiver_two = create_user_accounts(
+        db, "concurrent_sender", "concurrent_receiver_one", "concurrent_receiver_two"
+    )
+    prepare_funding(db)
+    fund_account(db, sender.id, "USDT", Decimal("100"), "concurrent-funding")
+    db.commit()
+
+    barrier = Barrier(2)
+
+    def attempt(receiver_id: int, reference: str) -> str:
+        session = TestSessionLocal()
+        try:
+            barrier.wait(timeout=10)
+            create_transfer(
+                db=session,
+                reference=reference,
+                sender_account_id=sender.id,
+                receiver_account_id=receiver_id,
+                asset="USDT",
+                amount=Decimal("80"),
+            )
+            session.commit()
+            return "completed"
+        except ValueError as exc:
+            session.rollback()
+            if "Insufficient funds" in str(exc):
+                return "insufficient"
+            raise
+        finally:
+            session.close()
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        outcomes = list(executor.map(
+            lambda args: attempt(*args),
+            [
+                (receiver_one.id, "concurrent-transfer-one"),
+                (receiver_two.id, "concurrent-transfer-two"),
+            ],
+        ))
+
+    assert outcomes.count("completed") == 1
+    assert outcomes.count("insufficient") == 1
+    assert get_account_balance(db, sender.id, "USDT") == Decimal("20")
 
 
