@@ -304,11 +304,11 @@ def system_health(): _run(lambda api:api.health())
 def system_version(): _show({"cli_version":"1.0.0"},"NKChain CLI")
 
 
-if __name__ == "__main__":
-    app()
-
-
 @admin_app.command('reverse-transaction')
 def admin_reverse_transaction(transaction_id: int, reference: str = typer.Option(..., prompt=True)):
     if Confirm.ask('Post a compensating reversal?', default=False):
         _run(lambda api: api.reverse_transaction(transaction_id, reference))
+
+
+if __name__ == "__main__":
+    app()
