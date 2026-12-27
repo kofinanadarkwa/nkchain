@@ -72,18 +72,16 @@ def _show(value, title="NKChain"):
 
 
 
-def _menu(title: str, options: list[tuple[str, str]], default: str = "0") -> str:
-    """Render a consistent vertical menu and return the selected option key.
+def _menu(title: str, options: list[tuple[str, str]]) -> str:
+    """Render a vertical menu and return a validated option key.
 
-    Interactive menus use a Rich table so choices remain readable in narrow
-    terminals. This is presentation only; API authorization remains authoritative.
+    The prompt stays minimal; invalid choices are handled here rather than
+    exposing Rich's choices/default suffix. API authorization remains authoritative.
     """
     if not options:
         raise ValueError("A menu must contain at least one option.")
 
-    choices = [key for key, _label in options]
-    if default not in choices:
-        raise ValueError("The default menu choice must be one of the displayed options.")
+    choices = [key.upper() for key, _label in options]
 
     table = Table(show_header=True, header_style="bold cyan")
     table.add_column("Option", style="bold cyan", justify="center", width=8)
@@ -92,7 +90,12 @@ def _menu(title: str, options: list[tuple[str, str]], default: str = "0") -> str
         table.add_row(key, label)
 
     console.print(Panel(table, title=title, border_style="cyan"))
-    return Prompt.ask("Select an option", choices=choices, default=default).upper()
+
+    while True:
+        choice = Prompt.ask("Select an option:").strip().upper()
+        if choice in choices:
+            return choice
+        console.print("[yellow]Choose a displayed option.[/yellow]")
 
 
 def _guest_then_dashboard():
