@@ -43,6 +43,21 @@ def upgrade():
     transaction_columns = {c["name"] for c in inspect(bind).get_columns("ledger_transactions")}
     if "request_hash" not in transaction_columns:
         op.add_column("ledger_transactions", sa.Column("request_hash", sa.String(64), nullable=True))
+    if "reversal_of_id" not in transaction_columns:
+        op.add_column(
+            "ledger_transactions",
+            sa.Column("reversal_of_id", sa.Integer(),
+                      sa.ForeignKey("ledger_transactions.id"), nullable=True),
+        )
+    existing_constraints = {
+        item["name"] for item in inspect(bind).get_unique_constraints("ledger_transactions")
+    }
+    if "uq_ledger_transactions_reversal_of" not in existing_constraints:
+        op.create_unique_constraint(
+            "uq_ledger_transactions_reversal_of",
+            "ledger_transactions",
+            ["reversal_of_id"],
+        )
 
     # Posted ledger entries are evidence, not mutable state. Corrections must
     # be represented by new compensating postings, never edits/deletions.
