@@ -1,12 +1,6 @@
+"""Authenticated HTTP client for the NKChain terminal application."""
 
-"""
-This module provides the HTTP client used by the NKChain
-terminal application.
-
-It centralises API communication, request handling and
-error translation so the rest of the client does not need
-to manage HTTP responses directly.
-"""
+from uuid import uuid4
 
 import httpx
 
@@ -14,41 +8,23 @@ from client.config import API_BASE_URL, REQUEST_TIMEOUT
 
 
 class APIError(Exception):
-    """Represents an error returned by or encountered while calling the API."""
-    pass
+    """Represents an API or network failure."""
 
 
 class NKChainClient:
-    """
-    Handles communication with the NKChain backend.
-
-    A single HTTP client is reused throughout the terminal
-    session to avoid repeatedly creating connections.
-    """
+    """Owns one HTTP connection pool and one authenticated CLI session."""
 
     def __init__(self, base_url: str = API_BASE_URL):
         self.base_url = base_url.rstrip("/")
-
-        self.http = httpx.Client(
-            base_url=self.base_url,
-            timeout=REQUEST_TIMEOUT,
-        )
+        self.http = httpx.Client(base_url=self.base_url, timeout=REQUEST_TIMEOUT)
+        self.current_user: dict | None = None
 
     def close(self):
-        """Closes the underlying HTTP client."""
         self.http.close()
 
     def request(self, method: str, path: str, **kwargs):
-        """
-        Sends an HTTP request to the NKChain API.
-
-        Network errors and unsuccessful HTTP responses are
-        converted into APIError so the terminal interface
-        can display them consistently.
-        """
         try:
             response = self.http.request(method, path, **kwargs)
-
         except httpx.RequestError as exc:
             raise APIError(
                 f"Cannot reach NKChain API at {self.base_url}. "
@@ -57,86 +33,56 @@ class NKChainClient:
 
         if response.is_error:
             try:
-                error_data = response.json()
-
-                if isinstance(error_data, dict):
-                    detail = error_data.get("detail", response.text)
-                else:
-                    detail = response.text
-
+                body = response.json()
+                detail = body.get("detail", response.text) if isinstance(body, dict) else response.text
             except ValueError:
                 detail = response.text
+            raise APIError(f"HTTP {response.status_code}: {detail}")
 
-            raise APIError(
-                f"HTTP {response.status_code}: {detail}"
-            )
-
-        # Some successful endpoints return no response body.
         if response.status_code == 204 or not response.content:
             return None
-
         try:
             return response.json()
-
         except ValueError as exc:
-            raise APIError(
-                "The NKChain API returned an invalid JSON response."
-            ) from exc
+            raise APIError("The NKChain API returned invalid JSON.") from exc
 
     def health(self):
-        """Checks whether the backend is responding."""
         return self.request("GET", "/health")
 
-    # ---------------------------------------------------------
-    # User operations
-    # ---------------------------------------------------------
-
-    def create_user(self, username: str):
-        """Creates a new NKChain user."""
+    def register(self, username: str, password: str):
         return self.request(
-            "POST",
-            "/users/",
-            json={"username": username},
+            "POST", "/users/", json={"username": username, "password": password}
         )
 
+    def login(self, username: str, password: str):
+        result = self.request(
+            "POST", "/auth/token", json={"username": username, "password": password}
+        )
+        self.http.headers["Authorization"] = f"Bearer {result['access_token']}"
+        self.current_user = self.request("GET", "/auth/me")
+        return self.current_user
+
+    def logout(self):
+        self.http.headers.pop("Authorization", None)
+        self.current_user = None
+
     def list_users(self):
-        """Retrieves registered users."""
         return self.request("GET", "/users/")
 
-    # ---------------------------------------------------------
-    # Account operations
-    # ---------------------------------------------------------
-
-    def create_account(self, user_id: int):
-        """
-        Creates a USER account belonging to an existing user.
-
-        Assets are not attached to accounts. An account can
-        hold balances in multiple registered assets.
-        """
+    def create_account(self):
+        if self.current_user is None:
+            raise APIError("Log in before creating an account.")
         return self.request(
-            "POST",
-            "/accounts/",
-            json={"user_id": user_id},
+            "POST", "/accounts/", json={"user_id": self.current_user["id"]}
         )
 
     def get_account(self, account_id: int):
-        """Retrieves an account by its ID."""
-        return self.request(
-            "GET",
-            f"/accounts/{account_id}",
-        )
+        return self.request("GET", f"/accounts/{account_id}")
 
-    def list_user_accounts(self, user_id: int):
-        """Retrieves all USER accounts belonging to a user."""
-        return self.request(
-            "GET",
-            f"/accounts/user/{user_id}",
-        )
-
-    # ---------------------------------------------------------
-    # Transfer operations
-    # ---------------------------------------------------------
+    def list_user_accounts(self):
+        if self.current_user is None:
+            raise APIError("Log in before viewing accounts.")
+        return self.request("GET", f"/accounts/user/{self.current_user['id']}")
 
     def transfer(
         self,
@@ -146,33 +92,48 @@ class NKChainClient:
         amount: str,
         reference: str | None = None,
     ):
-        """
-        Submits an account-to-account transfer.
-
-        The amount is sent as a decimal string to preserve
-        financial precision.
-
-        A caller-supplied reference can be used to identify
-        a transfer request. The backend enforces uniqueness.
-        """
-        payload = {
-            "sender_account_id": sender_account_id,
-            "receiver_account_id": receiver_account_id,
-            "asset": asset,
-            "amount": amount,
-            "reference": reference or None,
-        }
-
+        # Generate the key before sending so the same key can be reused if
+        # the caller retries this exact operation after a lost response.
+        idempotency_key = reference or str(uuid4())
         return self.request(
             "POST",
             "/transfers/",
-            json=payload,
+            json={
+                "sender_account_id": sender_account_id,
+                "receiver_account_id": receiver_account_id,
+                "asset": asset,
+                "amount": amount,
+                "reference": idempotency_key,
+            },
         )
 
     def list_transactions(self, limit: int = 100):
-        """Retrieves recent ledger transactions."""
+        return self.request("GET", "/transfers/", params={"limit": limit})
+
+    def list_assets(self):
+        return self.request("GET", "/assets/")
+
+    def register_asset(self, symbol: str, name: str, decimal_places: int):
         return self.request(
-            "GET",
-            "/transfers/",
-            params={"limit": limit},
+            "POST",
+            "/assets/",
+            json={
+                "symbol": symbol,
+                "name": name,
+                "decimal_places": decimal_places,
+            },
+        )
+
+    def set_asset_active(self, symbol: str, is_active: bool):
+        return self.request(
+            "PATCH",
+            f"/assets/{symbol}/status",
+            json={"is_active": is_active},
+        )
+
+    def reverse_transaction(self, transaction_id: int, reference: str):
+        return self.request(
+            "POST",
+            f"/transfers/{transaction_id}/reverse",
+            json={"reference": reference},
         )
