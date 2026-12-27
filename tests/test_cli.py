@@ -88,7 +88,7 @@ def test_interactive_menu_renders_choices_vertically(monkeypatch):
     monkeypatch.setattr(cli.Prompt, "ask", lambda *args, **kwargs: "2")
 
     selected = cli._menu(
-        "Welcome menu",
+        "Welcome to NKChain",
         [
             ("1", "Create profile"),
             ("2", "Sign in"),
@@ -101,6 +101,10 @@ def test_interactive_menu_renders_choices_vertically(monkeypatch):
     assert "Create profile" in rendered
     assert "Sign in" in rendered
     assert "Exit" in rendered
+    assert "Welcome to NKChain" in rendered
+    assert "Welcome menu" not in rendered
+    assert "Option" not in rendered
+    assert "Action" not in rendered
     assert rendered.index("Create profile") < rendered.index("Sign in") < rendered.index("Exit")
 
 
