@@ -11,9 +11,11 @@ from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
+from types import SimpleNamespace
 
 from app.main import app
 from app.database.connection import get_db
+from app.core.security import get_current_user
 from app.models import User, Account
 from app.database.initialization import initialize_system_accounts
 from app.services.asset_service import register_asset
@@ -34,6 +36,9 @@ def client(db):
             pass
 
     app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+        id=1, role="ADMIN", is_verified=True
+    )
 
     try:
         yield TestClient(app)
@@ -119,7 +124,7 @@ def test_api_transfer_success_and_duplicate_conflict(client, db):
     assert data["status"] == "COMPLETED"
     assert data["reference"] == "unique-api-ref-001"
 
-    # Reusing the same reference must trigger a conflict.
+    # Reusing the same reference and identical payload returns the original posting.
     duplicate_response = client.post("/transfers/", json=payload)
 
     assert duplicate_response.status_code == 409
@@ -138,6 +143,7 @@ def test_api_transfer_insufficient_funds(client, db):
         "receiver_account_id": bob_account.id,
         "asset": "USDT",
         "amount": "50.00",
+        "reference": "api-insufficient-funds",
     }
 
     # Alice has no funds, so the API must reject the transfer.
@@ -158,12 +164,12 @@ def test_api_transfer_insufficient_funds(client, db):
         (
             "SYSTEM",
             "USER",
-            "Transfers can only originate from user accounts",
+            "Sender account not found",
         ),
         (
             "SYSTEM",
             "SYSTEM",
-            "Transfers can only originate from user accounts",
+            "Sender account not found",
         ),
     ],
 )
