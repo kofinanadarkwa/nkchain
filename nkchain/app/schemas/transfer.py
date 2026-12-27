@@ -30,6 +30,7 @@ class TransferResponse(BaseModel):
     transaction_id: int
     reference: str
     status: str
+    reversal_of_id: int | None = None
 
 
 class ReversalCreate(BaseModel):
