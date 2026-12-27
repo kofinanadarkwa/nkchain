@@ -320,8 +320,9 @@ def system_version(): _show({"cli_version":"1.0.0"},"NKChain CLI")
 
 
 @admin_app.command('reverse-transaction')
-def admin_reverse_transaction(transaction_id: int, reference: str = typer.Option(..., prompt=True)):
-    if Confirm.ask('Post a compensating reversal?', default=False):
+def admin_reverse_transaction(transaction_id: int, reference: str = typer.Option(..., prompt=True),
+                              yes: bool = typer.Option(False, "--yes")):
+    if yes or Confirm.ask('Post a compensating reversal?', default=False):
         _run(lambda api: api.reverse_transaction(transaction_id, reference))
 
 
