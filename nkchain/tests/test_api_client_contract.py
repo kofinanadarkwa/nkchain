@@ -110,7 +110,7 @@ def test_every_client_method_uses_expected_http_contract(
     request = captured[0]
     assert request.method == method
     assert request.url.path == path
-    assert dict(request.url.params) == kwargs.get("params", {})
+    assert dict(request.url.params) == {key: str(value) for key, value in kwargs.get("params", {}).items()}
     if "json" in kwargs:
         assert request.read()
         assert json.loads(request.content) == kwargs["json"]
