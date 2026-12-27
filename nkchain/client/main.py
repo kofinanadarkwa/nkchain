@@ -196,8 +196,9 @@ def root(ctx: typer.Context, output: str = typer.Option("table", "--output", cas
     if ctx.invoked_subcommand is None:
         try:
             if get_token():
-                if not _dashboard(): _guest_then_dashboard()
-            else: _guest_then_dashboard()
+                _dashboard()
+            else:
+                _guest_then_dashboard()
         except KeyboardInterrupt:
             console.print("\n[yellow]Session interrupted.[/yellow]")
 
