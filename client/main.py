@@ -96,7 +96,7 @@ def _menu(title: str, options: list[tuple[str, str]]) -> str:
     console.print(Align.center(menu_panel))
 
     while True:
-        choice = Prompt.ask("Select an option:").strip().upper()
+        choice = Prompt.ask("Select an option").strip().upper()
         if choice in choices:
             return choice
         console.print("[yellow]Choose a displayed option.[/yellow]")
