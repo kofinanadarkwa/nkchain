@@ -129,6 +129,11 @@ def test_api_transfer_success_and_duplicate_conflict(client, db):
 
     assert duplicate_response.status_code == 200
     assert duplicate_response.json()["transaction_id"] == data["transaction_id"]
+
+    changed_payload = {**payload, "amount": "51.00"}
+    changed_retry = client.post("/transfers/", json=changed_payload)
+    assert changed_retry.status_code == 409
+    assert "Idempotency reference" in changed_retry.json()["detail"]
 def test_api_transfer_insufficient_funds(client, db):
     alice_account, bob_account = prepare_transfer_accounts(
         db=db,
