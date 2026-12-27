@@ -42,7 +42,7 @@ def _run(action):
         result = action(api)
         if result is not None: console.print(result)
         return result
-    except APIError as exc:
+    except (APIError, RuntimeError, ValueError) as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=1)
     finally:
@@ -77,7 +77,7 @@ def _guest_then_dashboard():
                     save_token(result["access_token"])
                     console.print("[green]Signed in. Session stored in the OS credential manager.[/green]")
                     break
-            except APIError as exc:
+            except (APIError, RuntimeError, ValueError) as exc:
                 console.print(f"[red]{exc}[/red]")
     finally:
         api.close()
