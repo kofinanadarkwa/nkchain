@@ -14,8 +14,11 @@ The internal ledger and settlement core has been implemented.
 - **Ledger as the Source of Truth:** Wallet balances are calculated from ledger entries rather than treated as the authoritative financial record.
 - **Balance Validation:** Transfers are checked against available balances to prevent overspending.
 - **Concurrency Protection:** PostgreSQL row-level locking helps prevent conflicting transfers from spending the same funds concurrently.
-- **Idempotency:** Unique transaction references help prevent duplicate transaction execution.
-- **Transaction Lifecycle:** Transactions use the states `PENDING`, `COMPLETED`, `FAILED`, and `REVERSED`.
+- **Idempotency:** Caller-supplied references and request fingerprints make exact retries safe and reject key reuse with changed payloads.
+- **Authentication and Authorization:** Bearer tokens identify callers; account ownership is checked server-side.
+- **Asset Registry:** Only verified administrators can register, activate, or deactivate assets.
+- **Append-only Ledger:** PostgreSQL prevents updates and deletes to posted ledger entries.
+- **Transaction Lifecycle:** Transactions use `PENDING`, `COMPLETED`, and `FAILED`; corrections use compensating postings rather than rewriting posted entries.
 - **Automated Testing:** Pytest tests cover ledger balance equality, rollback behaviour, insufficient funds, idempotency, and API integration.
 
 ## Architecture
@@ -81,10 +84,37 @@ copy .env.example .env
 cp .env.example .env
 ```
 
-Start the uvicorn server:
+### Database migrations and authentication
+
+Set `DATABASE_URL` and a unique `JWT_SECRET_KEY` of at least 32 characters in `.env`. Never commit `.env` or share its values.
+
+Run migrations from the `nkchain/` project directory:
+
 ```bash
-run this in the project root directory: uvicorn app.main:app --reload
+alembic upgrade head
 ```
+
+The migration is additive and preserves existing users, accounts, assets, transactions, and ledger entries. Existing users receive no password automatically because the previous schema did not collect credentials.
+
+Provision the first verified administrator locally:
+
+```bash
+python -m scripts.provision_admin
+```
+
+The command prompts for a username and password. Administrator elevation is deliberately not exposed as a public HTTP operation.
+
+Users register through `POST /users/` and obtain a bearer token through `POST /auth/token`. Authenticated requests must send `Authorization: Bearer <access_token>`.
+
+Asset listing is public. Registering, activating, and deactivating assets requires a verified `ADMIN` account. Customer account and transfer endpoints require authentication and enforce account ownership on the server.
+
+Start the server only after migrations succeed:
+
+```bash
+uvicorn app.main:app --reload
+```
+
+
 
 Verify that the uvicorn server works:
 ```bash
