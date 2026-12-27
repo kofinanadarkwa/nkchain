@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.core.security import create_access_token, verify_password
+from app.core.security import create_access_token, get_current_user, verify_password
 from app.database.connection import get_db
 from app.models.user import User
 
@@ -34,3 +34,20 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
             headers={"WWW-Authenticate": "Bearer"},
         )
     return TokenResponse(access_token=create_access_token(user))
+
+
+class UserProfile(BaseModel):
+    id: int
+    username: str
+    role: str
+    is_verified: bool
+
+
+@router.get("/me", response_model=UserProfile)
+def current_profile(user: User = Depends(get_current_user)):
+    return UserProfile(
+        id=user.id,
+        username=user.username,
+        role=user.role,
+        is_verified=user.is_verified,
+    )
