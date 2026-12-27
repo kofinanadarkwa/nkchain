@@ -12,10 +12,12 @@ that could affect the results of another test.
 """
 
 import pytest
+from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
 from app.database.connection import Base, get_db
+from app.core.security import get_current_user
 from app.database.test_connection import TestSessionLocal, test_engine
 
 # Import all models so SQLAlchemy registers their tables
@@ -82,6 +84,10 @@ def client(db):
             pass
 
     app.dependency_overrides[get_db] = override_get_db
+    # Tests inject a deterministic identity; production requests must present a signed token.
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+        id=1, role="ADMIN", is_verified=True
+    )
 
     try:
         # Entering the context starts the FastAPI lifespan.
