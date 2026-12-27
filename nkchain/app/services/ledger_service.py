@@ -16,6 +16,7 @@ together as one atomic database operation.
 """
 
 from decimal import Decimal
+import hashlib
 
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
@@ -174,6 +175,115 @@ def create_transfer(
     _assert_transaction_balanced(db, transaction.id)
 
     return transaction
+
+
+
+def reverse_transaction(
+    db: Session,
+    transaction_id: int,
+    reference: str,
+) -> LedgerTransaction:
+    """
+    Post a compensating transaction without changing historical entries.
+
+    Customer accounts that would be credited by the reversal must still
+    hold the amount being removed. This prevents a reversal from silently
+    creating a negative customer balance.
+    """
+    if not reference or not reference.strip():
+        raise ValueError("Reversal reference cannot be empty")
+    reference = reference.strip()
+    if len(reference) > 100:
+        raise ValueError("Reversal reference cannot exceed 100 characters")
+
+    original = (
+        db.query(LedgerTransaction)
+        .filter(LedgerTransaction.id == transaction_id)
+        .with_for_update()
+        .first()
+    )
+    if original is None:
+        raise ValueError("Transaction not found")
+
+    existing_reversal = (
+        db.query(LedgerTransaction)
+        .filter(LedgerTransaction.reversal_of_id == original.id)
+        .first()
+    )
+    if existing_reversal is not None:
+        if existing_reversal.reference == reference:
+            return existing_reversal
+        raise ValueError("Transaction has already been reversed")
+
+    if original.status != TransactionStatus.COMPLETED.value:
+        raise ValueError("Only completed transactions can be reversed")
+
+    original_entries = (
+        db.query(LedgerEntry)
+        .filter(LedgerEntry.transaction_id == original.id)
+        .order_by(LedgerEntry.account_id, LedgerEntry.id)
+        .all()
+    )
+    if not original_entries:
+        raise ValueError("Transaction has no ledger entries to reverse")
+
+    account_ids = sorted({entry.account_id for entry in original_entries})
+    locked_accounts = (
+        db.query(Account)
+        .filter(Account.id.in_(account_ids))
+        .order_by(Account.id)
+        .with_for_update()
+        .all()
+    )
+    accounts = {account.id: account for account in locked_accounts}
+    if len(accounts) != len(account_ids):
+        raise ValueError("An account referenced by the transaction no longer exists")
+
+    # Reversal credits reduce balances. Aggregate by account and asset so
+    # multiple original debit rows cannot each pass against the same balance.
+    amounts_to_remove: dict[tuple[int, int], Decimal] = {}
+    for entry in original_entries:
+        if entry.debit > 0:
+            key = (entry.account_id, entry.asset_id)
+            amounts_to_remove[key] = amounts_to_remove.get(key, Decimal("0")) + entry.debit
+
+    for (account_id, asset_id), amount in amounts_to_remove.items():
+        account = accounts[account_id]
+        if account.account_type == "USER":
+            asset = db.get(Asset, asset_id)
+            balance = get_account_balance(db, account_id, asset.symbol)
+            if balance < amount:
+                raise ValueError(
+                    f"Insufficient {asset.symbol} balance in account {account_id} to reverse transaction"
+                )
+
+    reversal = LedgerTransaction(
+        reference=reference,
+        status=TransactionStatus.COMPLETED.value,
+        reversal_of_id=original.id,
+        request_hash=hashlib.sha256(
+            f"reverse:{original.id}:{reference}".encode("utf-8")
+        ).hexdigest(),
+    )
+    db.add(reversal)
+    db.flush()
+
+    # Swap each original debit and credit to create an equal-and-opposite
+    # accounting event; the original transaction remains immutable.
+    reversing_entries = [
+        LedgerEntry(
+            transaction_id=reversal.id,
+            account_id=entry.account_id,
+            asset_id=entry.asset_id,
+            debit=entry.credit,
+            credit=entry.debit,
+        )
+        for entry in original_entries
+    ]
+    db.add_all(reversing_entries)
+    db.flush()
+    _assert_transaction_balanced(db, reversal.id)
+    return reversal
 
 
 def get_account_balance(
