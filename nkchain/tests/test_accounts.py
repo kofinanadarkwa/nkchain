@@ -74,8 +74,8 @@ def test_api_create_account_rejects_unknown_user(client):
         json={"user_id": 999999},
     )
 
-    assert response.status_code == 404
-    assert response.json()["detail"] == "User not found"
+    assert response.status_code == 403
+    assert response.json()["detail"] == "You can only create accounts for yourself"
 
 
 def test_api_get_account(client, db):
