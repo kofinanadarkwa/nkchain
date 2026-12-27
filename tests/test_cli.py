@@ -128,3 +128,185 @@ def test_interactive_menu_reprompts_for_invalid_choice(monkeypatch):
 
     assert selected == "1"
     assert prompts == ["Select an option", "Select an option"]
+
+
+
+def test_guest_home_menu_is_rendered_once(monkeypatch):
+    """The unauthenticated welcome menu remains visible across selections."""
+    from io import StringIO
+    from rich.console import Console
+
+    output = StringIO()
+    monkeypatch.setattr(cli, "console", Console(file=output, width=100))
+    choices = iter(["3", "0"])
+    monkeypatch.setattr(cli.Prompt, "ask", lambda *args, **kwargs: next(choices))
+
+    class FakeClient:
+        def health(self):
+            return {"status": "ok"}
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(cli, "NKChainClient", FakeClient)
+
+    cli._guest_then_dashboard()
+
+    rendered = output.getvalue()
+    assert rendered.count("Welcome to NKChain") == 1
+    assert "About NKChain" in rendered
+
+
+def test_unverified_dashboard_home_menu_is_rendered_once(monkeypatch):
+    """Profile and asset discovery do not redraw the pending-verification menu."""
+    from io import StringIO
+    from rich.console import Console
+
+    output = StringIO()
+    monkeypatch.setattr(cli, "console", Console(file=output, width=110))
+    choices = iter(["1", "3", "0"])
+    monkeypatch.setattr(cli.Prompt, "ask", lambda *args, **kwargs: next(choices))
+    monkeypatch.setattr(cli, "clear_token", lambda: None)
+
+    class FakeClient:
+        def __init__(self, token=None):
+            pass
+
+        def me(self):
+            return {
+                "id": 3,
+                "username": "pending_customer",
+                "role": "CUSTOMER",
+                "is_verified": False,
+                "is_admin": False,
+            }
+
+        def permissions(self):
+            return {"permissions": ["profile:read"]}
+
+        def list_assets(self):
+            return [{"symbol": "SMOKE"}]
+
+        def logout(self):
+            return None
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(cli, "NKChainClient", FakeClient)
+    monkeypatch.setattr(cli, "get_token", lambda: "test-token")
+
+    assert cli._dashboard() is False
+
+    rendered = output.getvalue()
+    assert rendered.count("NKChain Financial Operations") == 1
+    assert rendered.count("Account status") == 1
+    assert "Profile" in rendered
+    assert "Registered assets" in rendered
+
+
+def test_unverified_dashboard_rerenders_when_verification_changes(monkeypatch):
+    """A refreshed verification change rebuilds the menu with new permissions."""
+    from io import StringIO
+    from rich.console import Console
+
+    output = StringIO()
+    monkeypatch.setattr(cli, "console", Console(file=output, width=110))
+    choices = iter(["2", "0"])
+    monkeypatch.setattr(cli.Prompt, "ask", lambda *args, **kwargs: next(choices))
+    monkeypatch.setattr(cli, "clear_token", lambda: None)
+
+    class FakeClient:
+        def __init__(self, token=None):
+            self.me_calls = 0
+
+        def me(self):
+            self.me_calls += 1
+            return {
+                "id": 3,
+                "username": "pending_customer",
+                "role": "CUSTOMER",
+                "is_verified": self.me_calls > 1,
+                "is_admin": False,
+            }
+
+        def permissions(self):
+            return {"permissions": ["profile:read", "account:read"]}
+
+        def logout(self):
+            return None
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(cli, "NKChainClient", FakeClient)
+    monkeypatch.setattr(cli, "get_token", lambda: "test-token")
+
+    assert cli._dashboard() is False
+
+    rendered = output.getvalue()
+    assert rendered.count("NKChain Financial Operations") == 2
+    assert "Account status" in rendered
+    assert "Available operations" in rendered
+    assert "Accounts" in rendered
+
+
+def test_verified_dashboard_home_menu_is_rendered_once(monkeypatch):
+    """Verified customer/admin home menus stay visible while actions run."""
+    from io import StringIO
+    from rich.console import Console
+
+    output = StringIO()
+    monkeypatch.setattr(cli, "console", Console(file=output, width=110))
+    # Asset registry, profile/security, then sign out.
+    choices = iter(["1", "P", "0"])
+    monkeypatch.setattr(cli.Prompt, "ask", lambda *args, **kwargs: next(choices))
+    monkeypatch.setattr(cli, "clear_token", lambda: None)
+
+    class FakeClient:
+        def __init__(self, token=None):
+            pass
+
+        def me(self):
+            return {
+                "id": 2,
+                "username": "verified_admin",
+                "role": "ADMIN",
+                "is_verified": True,
+                "is_admin": True,
+            }
+
+        def permissions(self):
+            return {
+                "permissions": [
+                    "account:read",
+                    "transfer:create",
+                    "balance:read",
+                    "asset:create",
+                    "user:read",
+                    "transaction:reverse",
+                    "audit:read",
+                    "profile:read",
+                ]
+            }
+
+        def list_assets(self):
+            return [{"symbol": "SMOKE"}]
+
+        def logout(self):
+            return None
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(cli, "NKChainClient", FakeClient)
+    monkeypatch.setattr(cli, "get_token", lambda: "test-token")
+
+    assert cli._dashboard() is False
+
+    rendered = output.getvalue()
+    assert rendered.count("NKChain Financial Operations") == 1
+    assert rendered.count("Available operations") == 1
+    assert "Asset administration" in rendered
+    assert "User administration" in rendered
+    assert "Administrative audit log" in rendered
