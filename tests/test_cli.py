@@ -104,8 +104,17 @@ def test_interactive_menu_renders_choices_vertically(monkeypatch):
     assert rendered.index("Create profile") < rendered.index("Sign in") < rendered.index("Exit")
 
 
-def test_interactive_menu_rejects_invalid_default():
-    import pytest
+def test_interactive_menu_reprompts_for_invalid_choice(monkeypatch):
+    """Invalid input is rejected without adding choices/defaults to the prompt."""
+    prompts = []
 
-    with pytest.raises(ValueError, match="default menu choice"):
-        cli._menu("Invalid menu", [("1", "Continue")], default="0")
+    def fake_prompt(prompt, **kwargs):
+        prompts.append(prompt)
+        return "invalid" if len(prompts) == 1 else "1"
+
+    monkeypatch.setattr(cli.Prompt, "ask", fake_prompt)
+
+    selected = cli._menu("Test menu", [("1", "Continue")])
+
+    assert selected == "1"
+    assert prompts == ["Select an option:", "Select an option:"]
