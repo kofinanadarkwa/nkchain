@@ -1,63 +1,70 @@
-"""HTTP endpoints for customer accounts with ownership enforced server-side."""
-
+"""Customer account endpoints; identity and ownership are enforced server-side."""
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-
-from app.core.security import get_current_user
+from app.core.security import require_verified_user
 from app.database.connection import get_db
 from app.models.user import User
+from app.models.account import Account
+from app.models.asset import Asset
+from app.models.ledger.entry import LedgerEntry
 from app.schemas.account import AccountCreate, AccountResponse
 from app.services.account_service import create_account, get_account, get_user_accounts
+from app.services.ledger_service import get_account_balance
 
 router = APIRouter(prefix="/accounts", tags=["Accounts"])
 
 
 @router.post("/", response_model=AccountResponse, status_code=status.HTTP_201_CREATED)
-def create_account_endpoint(
-    account_data: AccountCreate,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    if account_data.user_id != current_user.id:
+def create_account_endpoint(payload: AccountCreate, db: Session = Depends(get_db),
+                            user: User = Depends(require_verified_user)):
+    if payload.user_id is not None and payload.user_id != user.id:
         raise HTTPException(status_code=403, detail="You can only create accounts for yourself")
     try:
-        account = create_account(db, current_user.id)
+        account = create_account(db, user.id)
         db.commit()
         db.refresh(account)
         return account
-    except ValueError as exc:
-        db.rollback()
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except IntegrityError as exc:
+    except (ValueError, IntegrityError) as exc:
         db.rollback()
         raise HTTPException(status_code=409, detail="Account could not be created") from exc
 
 
+@router.get("/", response_model=list[AccountResponse])
+def list_my_accounts(user: User = Depends(require_verified_user), db: Session = Depends(get_db)):
+    return get_user_accounts(db, user.id)
+
+
 @router.get("/user/{user_id}", response_model=list[AccountResponse])
-def get_user_accounts_endpoint(
-    user_id: int,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    if user_id != current_user.id:
+def get_user_accounts_endpoint(user_id: int, db: Session = Depends(get_db),
+                               user: User = Depends(require_verified_user)):
+    if user_id != user.id:
         raise HTTPException(status_code=404, detail="User not found")
-    try:
-        return get_user_accounts(db, current_user.id)
-    except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return get_user_accounts(db, user.id)
+
+
+@router.get("/{account_id}/balances")
+def account_balances(account_id: int, user: User = Depends(require_verified_user),
+                     db: Session = Depends(get_db)):
+    account = db.query(Account).filter(Account.id == account_id,
+        Account.user_id == user.id, Account.account_type == "USER").first()
+    if account is None:
+        raise HTTPException(status_code=404, detail="Account not found")
+    assets = (db.query(Asset).join(LedgerEntry, LedgerEntry.asset_id == Asset.id)
+              .filter(LedgerEntry.account_id == account_id).distinct()
+              .order_by(Asset.symbol.asc()).all())
+    return [{"asset": asset.symbol,
+             "balance": get_account_balance(db, account_id, asset.symbol),
+             "is_active": asset.is_active} for asset in assets]
 
 
 @router.get("/{account_id}", response_model=AccountResponse)
-def get_account_endpoint(
-    account_id: int,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
+def get_account_endpoint(account_id: int, db: Session = Depends(get_db),
+                         user: User = Depends(require_verified_user)):
     try:
         account = get_account(db, account_id)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail="Account not found") from exc
-    if account.user_id != current_user.id:
+    if account.user_id != user.id or account.account_type != "USER":
         raise HTTPException(status_code=404, detail="Account not found")
     return account
