@@ -282,18 +282,20 @@ def test_verified_dashboard_home_menu_is_rendered_once(monkeypatch, role, is_adm
             }
 
         def permissions(self):
-            return {
-                "permissions": [
-                    "account:read",
-                    "transfer:create",
-                    "balance:read",
+            permissions = [
+                "account:read",
+                "transfer:create",
+                "balance:read",
+                "profile:read",
+            ]
+            if is_admin:
+                permissions.extend([
                     "asset:create",
                     "user:read",
                     "transaction:reverse",
                     "audit:read",
-                    "profile:read",
-                ]
-            }
+                ])
+            return {"permissions": permissions}
 
         def list_assets(self):
             return [{"symbol": "SMOKE"}]
@@ -312,6 +314,11 @@ def test_verified_dashboard_home_menu_is_rendered_once(monkeypatch, role, is_adm
     rendered = output.getvalue()
     assert rendered.count("NKChain Financial Operations") == 1
     assert rendered.count("Available operations") == 1
-    assert "Asset administration" in rendered
-    assert "User administration" in rendered
-    assert "Administrative audit log" in rendered
+    if is_admin:
+        assert "Asset administration" in rendered
+        assert "User administration" in rendered
+        assert "Administrative audit log" in rendered
+    else:
+        assert "Asset administration" not in rendered
+        assert "User administration" not in rendered
+        assert "Administrative audit log" not in rendered
