@@ -18,7 +18,7 @@ The internal ledger and settlement core has been implemented.
 - **Authentication and Authorization:** Bearer tokens identify callers; account ownership is checked server-side.
 - **Asset Registry:** Only verified administrators can register, activate, or deactivate assets.
 - **Append-only Ledger:** PostgreSQL prevents updates and deletes to posted ledger entries.
-- **Transaction Lifecycle:** Transactions use `PENDING`, `COMPLETED`, and `FAILED`; corrections use compensating postings rather than rewriting posted entries.
+- **Transaction Lifecycle:** Transactions use `PENDING`, `COMPLETED`, and `FAILED`; reversals are separate linked compensating transactions rather than edits to posted entries.
 - **Automated Testing:** Pytest tests cover ledger balance equality, rollback behaviour, insufficient funds, idempotency, and API integration.
 
 ## Architecture
@@ -146,6 +146,8 @@ For asset administration, sign in with a verified administrator account. Transfe
 Complete any required database initialization or migrations before running the application.
 
 ## Running Tests
+
+Create a separate PostgreSQL database named `nkchain_test` and set `TEST_DATABASE_URL` in `.env`. The test connection guard rejects a test URL that points to the configured application database because the fixtures drop and recreate test tables.
 
 ```bash
 python -m pytest -v
