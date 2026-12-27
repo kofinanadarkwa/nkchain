@@ -3,6 +3,8 @@
 MockTransport keeps these tests independent of a running API/database while
 asserting the exact wire contract the CLI relies on.
 """
+import json
+
 import httpx
 import pytest
 
@@ -18,7 +20,7 @@ def client_factory():
         client.http.close()
         client.http = httpx.Client(
             base_url=client.base_url,
-            timeout=client.http.timeout if not client.http.is_closed else 10,
+            timeout=10,
             transport=httpx.MockTransport(handler),
             headers={"Authorization": f"Bearer {token}"} if token else {},
         )
@@ -111,7 +113,7 @@ def test_every_client_method_uses_expected_http_contract(
     assert dict(request.url.params) == kwargs.get("params", {})
     if "json" in kwargs:
         assert request.read()
-        assert request.json() == kwargs["json"]
+        assert json.loads(request.content) == kwargs["json"]
     assert request.headers["Authorization"] == "Bearer test-token"
 
 
