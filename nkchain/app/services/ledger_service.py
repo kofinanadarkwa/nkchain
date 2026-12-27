@@ -35,8 +35,6 @@ from app.services.asset_service import (
     validate_asset_amount,
 )
 
-
-
 def _assert_transaction_balanced(db: Session, transaction_id: int) -> None:
     """
     Enforce double-entry equality independently for every asset.
@@ -56,7 +54,6 @@ def _assert_transaction_balanced(db: Session, transaction_id: int) -> None:
     )
     if not balances or any(debits != credits for _, debits, credits in balances):
         raise ValueError("Ledger transaction is not balanced for every asset")
-
 
 def create_transfer(
     db: Session,
@@ -78,24 +75,23 @@ def create_transfer(
     The caller owns the database transaction boundary.
     """
 
-    # Validate the transaction reference.
+    # The reference is the durable audit and retry key, so it must be valid before any posting begins.
     if not reference or not reference.strip():
         raise ValueError("Transaction reference cannot be empty")
 
     reference = reference.strip()
 
-    # Prevent an account from transferring funds to itself.
+    # Self-transfers create offsetting rows without an economic movement and complicate reconciliation.
     if sender_account_id == receiver_account_id:
         raise ValueError("Sender and receiver accounts must be different")
 
-    # Resolve the asset through the database-backed Asset Registry.
-    # New transactions can only use registered, active assets.
+    # New postings must use active registry entries; inactive assets remain available only for history.
     registered_asset = get_active_asset(db, asset)
 
-    # Enforce the precision and amount rules defined for this asset.
+    # Validate before persistence so database numeric coercion cannot silently change a financial amount.
     validate_asset_amount(registered_asset, amount)
 
-    # Lock both account records in a consistent order.
+    # Ordered row locks serialize spend checks and reduce deadlock risk when transfers overlap.
     locked_accounts = (
         db.query(Account)
         .filter(
@@ -106,7 +102,6 @@ def create_transfer(
         .all()
     )
 
-    # Create a lookup so we can verify that both accounts exist.
     accounts_by_id = {
         account.id: account for account in locked_accounts
     }
@@ -120,15 +115,14 @@ def create_transfer(
     if receiver_account is None:
         raise ValueError("Receiver account not found")
 
-    # Ordinary transfers are restricted to customer-owned accounts.
-    # System accounts must be accessed through dedicated financial operations.
+    # Customer transfers must not bypass controlled system-account workflows such as funding and settlement.
     if sender_account.account_type != "USER":
         raise ValueError("Transfers can only originate from user accounts")
 
     if receiver_account.account_type != "USER":
         raise ValueError("Transfers can only be sent to user accounts")
 
-    # Calculate the sender's available balance from the ledger.
+    # Read the ledger only after acquiring account locks so a concurrent committed transfer is reflected.
     sender_balance = get_account_balance(
         db=db,
         account_id=sender_account_id,
@@ -138,7 +132,7 @@ def create_transfer(
     if sender_balance < amount:
         raise ValueError("Insufficient funds for transfer")
 
-    # Create the transaction record.
+    # The transaction and its entries share the caller's DB transaction, preventing partial postings.
     transaction = LedgerTransaction(
         reference=reference,
         status=TransactionStatus.COMPLETED.value,
@@ -146,10 +140,10 @@ def create_transfer(
 
     db.add(transaction)
 
-    # Obtain the transaction ID without committing the database transaction.
+    # Flush allocates the parent ID while preserving caller-owned atomic commit/rollback.
     db.flush()
 
-    # Credit the sender's account, reducing their balance.
+    # Under NKChain's debit-minus-credit balance convention, a credit reduces the sender's available funds.
     sender_entry = LedgerEntry(
         transaction_id=transaction.id,
         account_id=sender_account_id,
@@ -158,7 +152,7 @@ def create_transfer(
         credit=amount,
     )
 
-    # Debit the receiver's account, increasing their balance.
+    # A debit increases the receiver's balance under the ledger's debit-minus-credit convention.
     receiver_entry = LedgerEntry(
         transaction_id=transaction.id,
         account_id=receiver_account_id,
@@ -169,14 +163,12 @@ def create_transfer(
 
     db.add_all([sender_entry, receiver_entry])
 
-    # Flush both entries so database constraints are checked.
+    # Check row-level constraints before returning control to the caller's commit boundary.
     db.flush()
 
     _assert_transaction_balanced(db, transaction.id)
 
     return transaction
-
-
 
 def reverse_transaction(
     db: Session,
@@ -285,7 +277,6 @@ def reverse_transaction(
     _assert_transaction_balanced(db, reversal.id)
     return reversal
 
-
 def get_account_balance(
     db: Session,
     account_id: int,
@@ -302,10 +293,9 @@ def get_account_balance(
     must remain accessible even after an asset is deactivated.
     """
 
-    # Resolve the asset without requiring it to be active.
+    # Historical balances must remain queryable after an asset is disabled for new postings.
     registered_asset = get_asset_by_symbol(db, asset)
 
-    # Calculate total debits for this account and asset.
     total_debits = (
         db.query(func.coalesce(func.sum(LedgerEntry.debit), 0))
         .filter(
@@ -315,7 +305,6 @@ def get_account_balance(
         .scalar()
     )
 
-    # Calculate total credits for this account and asset.
     total_credits = (
         db.query(func.coalesce(func.sum(LedgerEntry.credit), 0))
         .filter(
@@ -325,9 +314,8 @@ def get_account_balance(
         .scalar()
     )
 
-    # Calculate the account balance.
+    # Derive the balance from immutable postings rather than maintaining a second mutable balance.
     return Decimal(str(total_debits)) - Decimal(str(total_credits))
-
 
 def fund_account(
     db: Session,
@@ -345,18 +333,18 @@ def fund_account(
     The caller owns the database transaction boundary.
     """
 
-    # Validate the transaction reference.
+    # Funding references must remain unique audit keys so the same external event cannot be posted twice.
     if not reference or not reference.strip():
         raise ValueError("Transaction reference cannot be empty")
 
     reference = reference.strip()
 
-    # Resolve and validate the asset through the Asset Registry.
+    # Funding must obey the same active-asset and precision rules as customer transfers.
     registered_asset = get_active_asset(db, asset)
 
     validate_asset_amount(registered_asset, amount)
 
-    # Find and lock the customer and system funding accounts.
+    # Lock both sides in ID order so funding cannot race with transfers or other funding operations.
     locked_accounts = (
         db.query(Account)
         .filter(
@@ -370,7 +358,6 @@ def fund_account(
         .all()
     )
 
-    # Identify the two accounts.
     customer_account = next(
         (
             account for account in locked_accounts
@@ -387,14 +374,12 @@ def fund_account(
         None,
     )
 
-    # Verify that the customer account exists.
     if customer_account is None:
         raise ValueError("Customer account not found")
 
     if customer_account.account_type != "USER":
         raise ValueError("Funding can only be applied to user accounts")
 
-    # Verify that the system funding account exists.
     if system_account is None:
         raise ValueError(
             "System funding account EXTERNAL_FUNDING not found"
@@ -403,7 +388,7 @@ def fund_account(
     if system_account.account_type != "SYSTEM":
         raise ValueError("EXTERNAL_FUNDING must be a system account")
 
-    # Create the funding transaction.
+    # The funding event and both ledger rows must commit atomically as one accounting event.
     transaction = LedgerTransaction(
         reference=reference,
         status=TransactionStatus.COMPLETED.value,
@@ -411,10 +396,10 @@ def fund_account(
 
     db.add(transaction)
 
-    # Obtain the transaction ID without committing.
+    # Flush allocates the transaction ID without transferring commit ownership to the service.
     db.flush()
 
-    # Debit the customer's account, increasing its balance.
+    # This debit records the customer-side increase under the debit-minus-credit balance convention.
     customer_entry = LedgerEntry(
         transaction_id=transaction.id,
         account_id=customer_account.id,
@@ -423,7 +408,7 @@ def fund_account(
         credit=Decimal("0"),
     )
 
-    # Credit the system funding account.
+    # The offsetting system credit preserves double-entry balance for externally sourced funds.
     system_entry = LedgerEntry(
         transaction_id=transaction.id,
         account_id=system_account.id,
@@ -432,10 +417,9 @@ def fund_account(
         credit=amount,
     )
 
-    # Add both ledger entries.
     db.add_all([customer_entry, system_entry])
 
-    # Flush entries so database constraints are checked.
+    # Validate persistence constraints before the caller decides whether to commit.
     db.flush()
 
     _assert_transaction_balanced(db, transaction.id)
