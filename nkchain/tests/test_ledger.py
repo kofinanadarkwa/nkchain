@@ -24,6 +24,7 @@ from app.services.ledger_service import (
     create_transfer,
     get_account_balance,
     fund_account,
+    _assert_transaction_balanced,
 )
 from app.database.initialization import initialize_system_accounts
 
@@ -409,3 +410,48 @@ def test_duplicate_reference_raises_integrity_error(db):
         )
 
     db.rollback()
+
+
+def test_transaction_cannot_balance_by_netting_different_assets(db):
+    """
+    A transaction must balance each asset independently; USD-equivalent
+    or numeric netting across unrelated assets is not double-entry balance.
+    """
+    asset_a = register_asset(db, "ASSET_A", "Asset A", 2)
+    asset_b = register_asset(db, "ASSET_B", "Asset B", 2)
+    user = User(username="cross_asset_balance_user")
+    db.add(user)
+    db.flush()
+    account = Account(user_id=user.id, account_type="USER")
+    transaction = LedgerTransaction(
+        reference="cross-asset-unbalanced",
+        status="COMPLETED",
+    )
+    db.add_all([account, transaction])
+    db.flush()
+
+    # The overall totals match, but neither asset balances independently.
+    db.add_all([
+        LedgerEntry(
+            transaction_id=transaction.id,
+            account_id=account.id,
+            asset_id=asset_a.id,
+            debit=Decimal("10"),
+            credit=Decimal("0"),
+        ),
+        LedgerEntry(
+            transaction_id=transaction.id,
+            account_id=account.id,
+            asset_id=asset_b.id,
+            debit=Decimal("0"),
+            credit=Decimal("10"),
+        ),
+    ])
+    db.flush()
+
+    with pytest.raises(ValueError, match="not balanced for every asset"):
+        _assert_transaction_balanced(db, transaction.id)
+
+    db.rollback()
+
+
