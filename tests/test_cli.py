@@ -107,9 +107,11 @@ def test_interactive_menu_renders_choices_vertically(monkeypatch):
     assert "Action" not in rendered
     assert rendered.index("Create profile") < rendered.index("Sign in") < rendered.index("Exit")
 
-    # The menu panel should be centered within the 80-character terminal.
-    first_panel_line = next(line for line in rendered.splitlines() if "╭" in line)
-    assert len(first_panel_line) - len(first_panel_line.lstrip()) > 10
+    # The centered menu should leave substantial left padding before its first option.
+    first_option_line = next(
+        line for line in rendered.splitlines() if "Create profile" in line
+    )
+    assert len(first_option_line) - len(first_option_line.lstrip()) > 10
 
 
 def test_interactive_menu_reprompts_for_invalid_choice(monkeypatch):
