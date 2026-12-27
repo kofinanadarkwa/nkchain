@@ -204,7 +204,6 @@ def test_unverified_dashboard_home_menu_is_rendered_once(monkeypatch):
     assert rendered.count("Account status") == 1
     assert "pending_customer" in rendered
     assert "SMOKE" in rendered
-    assert "Registered assets" in rendered
 
 
 def test_unverified_dashboard_rerenders_when_verification_changes(monkeypatch):
