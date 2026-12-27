@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app.database.connection import SessionLocal, engine
+from app.database.connection import SessionLocal
 from app.database.initialization import initialize_system_accounts
 from app.models import User, Account, Asset, LedgerTransaction, LedgerEntry
 from app.api.auth import router as auth_router
