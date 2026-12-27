@@ -34,6 +34,20 @@ def create_account_endpoint(
         raise HTTPException(status_code=409, detail="Account could not be created") from exc
 
 
+@router.get("/user/{user_id}", response_model=list[AccountResponse])
+def get_user_accounts_endpoint(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    if user_id != current_user.id:
+        raise HTTPException(status_code=404, detail="User not found")
+    try:
+        return get_user_accounts(db, current_user.id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
 @router.get("/{account_id}", response_model=AccountResponse)
 def get_account_endpoint(
     account_id: int,
