@@ -57,7 +57,7 @@ def show_menu(api: NKChainClient) -> list[tuple[str, str]]:
     if profile.get("role") == "ADMIN" and profile.get("is_verified") is True:
         options.extend(ADMIN_MENU)
     options.append(("0", "Exit"))
-    
+
     table = Table(
         title=f"NKChain — {profile.get('username', 'Session')}",
         header_style="bold cyan",
