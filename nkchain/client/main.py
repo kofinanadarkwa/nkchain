@@ -1,211 +1,290 @@
-"""Permission-aware interactive terminal dashboard for NKChain."""
+"""NKChain hybrid terminal: interactive dashboard plus direct Typer commands.
 
+Both interfaces use the same HTTPX adapter. The client is not an authorization
+boundary; the API independently checks identity, verification and permissions.
+"""
 from uuid import uuid4
-
+import typer
+from rich.console import Console
 from rich.panel import Panel
-from rich.prompt import Confirm, Prompt
+from rich.prompt import Prompt, Confirm, IntPrompt
 from rich.table import Table
+from client.api_client import NKChainClient, APIError
+from client.session import get_token, save_token, clear_token
 
-from client.api_client import APIError, NKChainClient
-from client.display import ask_amount, ask_int, console, show_data
-
-
-COMMON_MENU = [
-    ("1", "Create my account"),
-    ("2", "View an account"),
-    ("3", "View my accounts"),
-    ("4", "Transfer funds"),
-    ("5", "View my transaction history"),
-    ("6", "View registered assets"),
-]
-
-ADMIN_MENU = [
-    ("7", "View users"),
-    ("8", "Register an asset"),
-    ("9", "Activate / deactivate an asset"),
-    ("10", "Reverse a transaction"),
-]
-
-
-def authenticate(api: NKChainClient) -> None:
-    """Register or authenticate before exposing account operations."""
-    while True:
-        mode = Prompt.ask(
-            "Choose session action",
-            choices=["login", "register"],
-            default="login",
-        )
-        username = Prompt.ask("Username").strip()
-        password = Prompt.ask("Password", password=True)
-
-        if mode == "register":
-            api.register(username, password)
-            console.print("[green]Registration successful. Signing you in...[/green]")
-
-        profile = api.login(username, password)
-        console.print(
-            f"[green]Authenticated as {profile['username']} "
-            f"({profile['role']}).[/green]"
-        )
-        return
+console = Console()
+app = typer.Typer(name="nkchain", help="NKChain ledger and settlement terminal.",
+                  invoke_without_command=True, no_args_is_help=False)
+auth_app = typer.Typer(help="Register, authenticate and manage the CLI session.")
+accounts_app = typer.Typer(help="Manage your customer accounts.")
+transfers_app = typer.Typer(help="Initiate and inspect transfers.")
+assets_app = typer.Typer(help="Discover registered assets.")
+balances_app = typer.Typer(help="Inspect ledger-derived balances.")
+admin_app = typer.Typer(help="Verified-administrator operations.")
+admin_assets = typer.Typer(help="Manage the asset registry.")
+admin_users = typer.Typer(help="Manage user verification and credentials.")
+system_app = typer.Typer(help="System status and version.")
+for group, name in [(auth_app,"auth"),(accounts_app,"accounts"),(transfers_app,"transfers"),
+                    (assets_app,"assets"),(balances_app,"balances"),(admin_app,"admin"),
+                    (system_app,"system")]:
+    app.add_typer(group, name=name)
+admin_app.add_typer(admin_assets, name="assets")
+admin_app.add_typer(admin_users, name="users")
 
 
-def show_menu(api: NKChainClient) -> list[tuple[str, str]]:
-    """Only display privileged operations to verified administrators."""
-    options = list(COMMON_MENU)
-    profile = api.current_user or {}
-    if profile.get("role") == "ADMIN" and profile.get("is_verified") is True:
-        options.extend(ADMIN_MENU)
-    options.append(("0", "Exit"))
-
-    table = Table(
-        title=f"NKChain — {profile.get('username', 'Session')}",
-        header_style="bold cyan",
-    )
-    table.add_column("Option", style="bold")
-    table.add_column("Operation")
-    for key, label in options:
-        table.add_row(key, label)
-    console.print(Panel(table))
-    return options
+def _api():
+    return NKChainClient(token=get_token())
 
 
-def run():
-    """Start one authenticated client session and release resources on exit."""
-    api = NKChainClient()
+def _run(action):
+    api = _api()
     try:
-        api.health()
-        authenticate(api)
-
-        while True:
-            options = show_menu(api)
-            choice = Prompt.ask(
-                "Select an option",
-                choices=[item[0] for item in options],
-                default="0",
-                show_choices=False,
-                show_default=False,
-            )
-            if choice == "0":
-                break
-
-            try:
-                actions = {
-                    "1": create_account,
-                    "2": view_account,
-                    "3": view_my_accounts,
-                    "4": transfer,
-                    "5": transaction_history,
-                    "6": view_assets,
-                    "7": view_users,
-                    "8": register_asset,
-                    "9": change_asset_status,
-                    "10": reverse_transaction,
-                }
-                actions[choice](api)
-            except APIError as exc:
-                console.print(f"[red]{exc}[/red]")
-
-        console.print("[bold cyan]Session ended.[/bold cyan]")
-
+        result = action(api)
+        if result is not None: console.print(result)
+        return result
     except APIError as exc:
-        console.print(f"[red]{exc}[/red]")
-    except KeyboardInterrupt:
-        console.print("\n[yellow]Session interrupted.[/yellow]")
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1)
     finally:
-        api.logout()
         api.close()
 
 
-def create_account(api):
-    show_data(api.create_account(), "Account created")
+def _show(value, title="NKChain"):
+    console.print(Panel.fit(str(value), title=title, border_style="cyan"))
 
 
-def view_account(api):
-    account_id = ask_int("Account ID")
-    show_data(api.get_account(account_id), "Account details")
-
-
-def view_my_accounts(api):
-    show_data(api.list_user_accounts(), "My accounts")
-
-
-def transfer(api):
-    sender_id = ask_int("Sender account ID")
-    receiver_id = ask_int("Receiver account ID")
-    asset = Prompt.ask("Asset symbol").strip().upper()
-    amount = ask_amount("Amount")
-    reference = Prompt.ask(
-        "Idempotency reference (blank generates one)",
-        default="",
-    ).strip() or str(uuid4())
-
-    console.print(f"[cyan]Transfer reference: {reference}[/cyan]")
-    result = api.transfer(sender_id, receiver_id, asset, amount, reference)
-    show_data(result, "Transfer result")
-    console.print(
-        "[dim]Keep the reference if you need to retry this exact transfer.[/dim]"
-    )
-
-
-def transaction_history(api):
-    limit = ask_int("Maximum records (1–500)")
-    if limit > 500:
-        console.print("[red]Maximum is 500.[/red]")
-        return
-    show_data(api.list_transactions(limit), "My transaction history")
-
-
-def view_assets(api):
-    show_data(api.list_assets(), "Registered assets")
-
-
-def view_users(api):
-    show_data(api.list_users(), "Users")
-
-
-def register_asset(api):
-    symbol = Prompt.ask("Asset symbol").strip().upper()
-    name = Prompt.ask("Asset name").strip()
-    raw_precision = Prompt.ask("Decimal places (0–18)")
+def _guest_then_dashboard():
+    api = NKChainClient()
     try:
-        precision = int(raw_precision)
-    except ValueError:
-        console.print("[red]Decimal places must be a whole number.[/red]")
-        return
-    if not 0 <= precision <= 18:
-        console.print("[red]Decimal places must be between 0 and 18.[/red]")
-        return
-    show_data(api.register_asset(symbol, name, precision), "Asset registered")
+        api.health()
+        while True:
+            console.print(Panel("A multi-asset ledger and settlement platform.",
+                                title="Welcome to NKChain", border_style="cyan"))
+            choice = Prompt.ask("1. Create profile  2. Sign in  3. About  0. Exit",
+                                choices=["0","1","2","3"], default="0")
+            if choice == "0": return
+            if choice == "3":
+                _show("Balances are derived from double-entry ledger postings. Transfers are atomic and use stable idempotency references.", "About NKChain")
+                continue
+            username = Prompt.ask("Username").strip()
+            password = Prompt.ask("Password", password=True)
+            try:
+                if choice == "1":
+                    api.register(username, password)
+                    console.print("[green]Profile created. Administrator verification is required before financial operations.[/green]")
+                else:
+                    result = api.login(username, password)
+                    save_token(result["access_token"])
+                    console.print("[green]Signed in. Session stored in the OS credential manager.[/green]")
+                    break
+            except APIError as exc:
+                console.print(f"[red]{exc}[/red]")
+    finally:
+        api.close()
+    _dashboard()
 
 
-def change_asset_status(api):
-    symbol = Prompt.ask("Asset symbol").strip().upper()
-    action = Prompt.ask("Action", choices=["activate", "deactivate"])
-    is_active = action == "activate"
-    if not Confirm.ask(f"{action.title()} {symbol}?"):
-        return
-    show_data(api.set_asset_active(symbol, is_active), "Asset status updated")
+def _dashboard():
+    api = _api()
+    try:
+        try:
+            user = api.me()
+            permissions = api.permissions()["permissions"]
+        except APIError:
+            clear_token()
+            return False
+        while True:
+            console.print(Panel(f"Welcome, {user['username']} | {'VERIFIED' if user['is_verified'] else 'PENDING VERIFICATION'}",
+                                title="NKChain Financial Operations"))
+            if not user["is_verified"]:
+                choice = Prompt.ask("1. Profile  2. Refresh verification  0. Sign out", choices=["0","1","2"], default="0")
+                if choice == "0":
+                    try: api.logout()
+                    except APIError: pass
+                    clear_token()
+                    return False
+                if choice == "1": _show(user, "Profile")
+                if choice == "2":
+                    user = api.me()
+                    permissions = api.permissions()["permissions"]
+                continue
+            modules = [label for perm,label in [
+                ("account:read","Accounts"),("transfer:create","Transfers"),
+                ("balance:read","Balances"),("asset:read","Asset registry"),
+                ("user:read","User administration"),("audit:read","Administrative audit log")]
+                if perm in permissions]
+            table = Table(title="Available operations")
+            table.add_column("No."); table.add_column("Module")
+            for i,label in enumerate(modules,1): table.add_row(str(i),label)
+            table.add_row("P","Profile and security"); table.add_row("0","Sign out")
+            console.print(table)
+            choice = Prompt.ask("Select", default="0")
+            if choice == "0":
+                try: api.logout()
+                except APIError as exc: console.print(f"[yellow]Revocation warning: {exc}[/yellow]")
+                clear_token()
+                return False
+            if choice.upper() == "P":
+                _show({"user":user,"permissions":permissions},"Profile and security")
+                continue
+            try: selected=modules[int(choice)-1]
+            except (ValueError,IndexError):
+                console.print("[yellow]Choose a displayed option.[/yellow]"); continue
+            try:
+                if selected == "Accounts":
+                    action=Prompt.ask("1. Create  2. List  3. View  0. Back",choices=["0","1","2","3"])
+                    if action=="1" and Confirm.ask("Create an account?",default=False): _show(api.create_account())
+                    elif action=="2": _show(api.list_user_accounts())
+                    elif action=="3": _show(api.get_account(IntPrompt.ask("Account ID")))
+                elif selected == "Transfers":
+                    action=Prompt.ask("1. Initiate  2. History  3. Inspect reference  0. Back",choices=["0","1","2","3"])
+                    if action=="1":
+                        sender=IntPrompt.ask("Sender account"); receiver=IntPrompt.ask("Recipient account")
+                        asset=Prompt.ask("Asset").upper(); amount=Prompt.ask("Amount")
+                        ref=Prompt.ask("Reference",default=f"cli-{uuid4()}")
+                        _show({"sender":sender,"receiver":receiver,"asset":asset,"amount":amount,"reference":ref},"Transfer preview")
+                        if Confirm.ask("Submit this exact transfer?",default=False): _show(api.transfer(sender,receiver,asset,amount,ref))
+                    elif action=="2": _show(api.list_transactions())
+                    elif action=="3": _show(api.get_transfer(Prompt.ask("Reference")))
+                elif selected == "Balances":
+                    _show(api.list_user_accounts(),"My accounts")
+                    _show(api.balances(IntPrompt.ask("Account ID")),"Ledger-derived balances")
+                elif selected == "Asset registry": _show(api.list_assets())
+                elif selected == "User administration":
+                    _show(api.list_users(),"Users")
+                    if Confirm.ask("Change a user's verification?",default=False):
+                        uid=IntPrompt.ask("User ID")
+                        _show(api.verify_user(uid,Confirm.ask("Set verified?",default=True)))
+                elif selected == "Administrative audit log": _show(api.audit_logs())
+            except (APIError,ValueError) as exc:
+                console.print(f"[red]{exc}[/red]")
+    finally:
+        api.close()
 
 
-def reverse_transaction(api):
-    transaction_id = ask_int("Transaction ID to reverse")
-    reference = Prompt.ask(
-        "Reversal reference",
-        default=f"reversal-{uuid4()}",
-    ).strip()
-    if not reference:
-        console.print("[red]A reversal reference is required.[/red]")
-        return
-    if not Confirm.ask(
-        "Post a compensating transaction? The original ledger entries will remain unchanged."
-    ):
-        return
-    show_data(
-        api.reverse_transaction(transaction_id, reference),
-        "Reversal posted",
-    )
+@app.callback()
+def root(ctx: typer.Context):
+    """Open the dashboard when no direct command is supplied."""
+    if ctx.invoked_subcommand is None:
+        try:
+            if get_token():
+                if not _dashboard(): _guest_then_dashboard()
+            else: _guest_then_dashboard()
+        except KeyboardInterrupt:
+            console.print("\n[yellow]Session interrupted.[/yellow]")
+
+
+@auth_app.command("register")
+def auth_register(username: str=typer.Option(...,prompt=True),
+                  password: str=typer.Option(...,prompt=True,hide_input=True,confirmation_prompt=True)):
+    _run(lambda api:api.register(username,password))
+
+
+@auth_app.command("login")
+def auth_login(username: str=typer.Option(...,prompt=True),
+               password: str=typer.Option(...,prompt=True,hide_input=True)):
+    def action(api):
+        result=api.login(username,password); save_token(result["access_token"])
+        return {"user":result["user"],"permissions":result["permissions"],"session":"stored securely"}
+    _run(action)
+
+
+@auth_app.command("status")
+def auth_status(): _run(lambda api:{"identity":api.me(),"permissions":api.permissions()["permissions"]})
+
+
+@auth_app.command("logout")
+def auth_logout():
+    try: _run(lambda api:api.logout())
+    finally: clear_token()
+
+
+@accounts_app.command("create")
+def account_create(yes:bool=typer.Option(False,"--yes")):
+    if yes or Confirm.ask("Create an account?",default=False): _run(lambda api:api.create_account())
+
+
+@accounts_app.command("list")
+def account_list(): _run(lambda api:api.list_user_accounts())
+
+
+@accounts_app.command("get")
+def account_get(account_id:int): _run(lambda api:api.get_account(account_id))
+
+
+@transfers_app.command("create")
+def transfer_create(sender:int=typer.Option(...),receiver:int=typer.Option(...),
+                    asset:str=typer.Option(...),amount:str=typer.Option(...),
+                    reference:str=typer.Option(...),yes:bool=typer.Option(False,"--yes")):
+    def action(api):
+        _show({"sender":sender,"receiver":receiver,"asset":asset.upper(),"amount":amount,"reference":reference},"Transfer review")
+        if not yes and not Confirm.ask("Submit this transfer?",default=False):
+            return {"cancelled":True,"reference":reference}
+        return api.transfer(sender,receiver,asset,amount,reference)
+    _run(action)
+
+
+@transfers_app.command("list")
+def transfer_list(limit:int=typer.Option(100,min=1,max=500)): _run(lambda api:api.list_transactions(limit))
+
+
+@transfers_app.command("get")
+def transfer_get(reference:str): _run(lambda api:api.get_transfer(reference))
+
+
+@assets_app.command("list")
+def asset_list(): _run(lambda api:api.list_assets())
+
+
+@assets_app.command("get")
+def asset_get(symbol:str): _run(lambda api:api.get_asset(symbol))
+
+
+@balances_app.command("get")
+def balance_get(account_id:int): _run(lambda api:api.balances(account_id))
+
+
+@admin_assets.command("register")
+def admin_asset_register(symbol:str,name:str,decimals:int=typer.Option(...,min=0,max=18),
+                          yes:bool=typer.Option(False,"--yes")):
+    if yes or Confirm.ask(f"Register {symbol.upper()}?",default=False):
+        _run(lambda api:api.register_asset(symbol,name,decimals))
+
+
+@admin_assets.command("activate")
+def admin_asset_activate(symbol:str): _run(lambda api:api.set_asset_active(symbol,True))
+
+
+@admin_assets.command("deactivate")
+def admin_asset_deactivate(symbol:str): _run(lambda api:api.set_asset_active(symbol,False))
+
+
+@admin_users.command("list")
+def admin_users_list(): _run(lambda api:api.list_users())
+
+
+@admin_users.command("verify")
+def admin_user_verify(user_id:int,verified:bool=typer.Option(True,"--verified/--unverified")):
+    if Confirm.ask(f"Set user {user_id} verified={verified}?",default=False):
+        _run(lambda api:api.verify_user(user_id,verified))
+
+
+@admin_users.command("set-password")
+def admin_user_password(user_id:int,password:str=typer.Option(...,prompt=True,hide_input=True,confirmation_prompt=True)):
+    _run(lambda api:api.set_user_password(user_id,password))
+
+
+@admin_app.command("audit-logs")
+def admin_audit_logs(limit:int=typer.Option(100,min=1,max=500)): _run(lambda api:api.audit_logs(limit))
+
+
+@system_app.command("health")
+def system_health(): _run(lambda api:api.health())
+
+
+@system_app.command("version")
+def system_version(): _show({"cli_version":"1.0.0"},"NKChain CLI")
 
 
 if __name__ == "__main__":
-    run()
+    app()
