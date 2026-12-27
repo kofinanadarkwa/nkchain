@@ -7,6 +7,7 @@ from uuid import uuid4
 import json
 import typer
 from rich.console import Console
+from rich.align import Align
 from rich.panel import Panel
 from rich.prompt import Prompt, Confirm, IntPrompt
 from rich.table import Table
@@ -86,11 +87,13 @@ def _menu(title: str, options: list[tuple[str, str]]) -> str:
     # Keep the menu focused on choices; column labels add unnecessary clutter.
     table = Table(show_header=False, box=None, pad_edge=False)
     table.add_column(style="bold cyan", justify="center", width=8)
-    table.add_column()
+    table.add_column(justify="center")
     for key, label in options:
         table.add_row(key, label)
 
-    console.print(Panel(table, title=title, border_style="cyan"))
+    # Center both the option rows and the complete menu panel in the terminal.
+    menu_panel = Panel.fit(table, title=title, border_style="cyan")
+    console.print(Align.center(menu_panel))
 
     while True:
         choice = Prompt.ask("Select an option:").strip().upper()
