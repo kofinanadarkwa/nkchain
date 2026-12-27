@@ -204,3 +204,25 @@ def test_client_endpoints_are_present_in_backend_openapi():
     )
 
     assert not missing, "Client calls have no matching backend route: " + ", ".join(missing)
+
+
+
+@pytest.mark.parametrize(
+    ("active", "expected_path"),
+    [(True, "/assets/USDC/activate"), (False, "/assets/USDC/deactivate")],
+)
+def test_set_asset_active_selects_the_matching_backend_route(
+    client_factory, active, expected_path
+):
+    captured = []
+
+    def handler(request):
+        captured.append(request)
+        return httpx.Response(200, json={"symbol": "USDC", "is_active": active})
+
+    api = client_factory(handler)
+    api.set_asset_active("USDC", active)
+
+    assert len(captured) == 1
+    assert captured[0].method == "PATCH"
+    assert captured[0].url.path == expected_path
