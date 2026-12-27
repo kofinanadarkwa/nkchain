@@ -140,6 +140,7 @@ def transfer(api):
         default="",
     ).strip() or str(uuid4())
 
+    console.print(f"[cyan]Transfer reference: {reference}[/cyan]")
     result = api.transfer(sender_id, receiver_id, asset, amount, reference)
     show_data(result, "Transfer result")
     console.print(
