@@ -121,7 +121,7 @@ def _dashboard():
             choice = Prompt.ask("Select", default="0")
             if choice == "0":
                 try: api.logout()
-                except APIError as exc: console.print(f"[yellow]Revocation warning: {exc}[/yellow]")
+                except (APIError, RuntimeError, ValueError) as exc: console.print(f"[yellow]Revocation warning: {exc}[/yellow]")
                 clear_token()
                 return False
             if choice.upper() == "P":
