@@ -40,7 +40,11 @@ if database_name != "nkchain_test":
 # production and test configuration accidentally point to the same URL.
 application_database_url = os.getenv("DATABASE_URL")
 if application_database_url:
-    if make_url(application_database_url).render_as_string(hide_password=False) == make_url(TEST_DATABASE_URL).render_as_string(hide_password=False):
+    application_database = make_url(application_database_url)
+    test_database = make_url(TEST_DATABASE_URL)
+    if application_database.database == test_database.database:
+        raise ValueError("The application and test database names must be different")
+    if application_database.render_as_string(hide_password=False) == test_database.render_as_string(hide_password=False):
         raise ValueError("TEST_DATABASE_URL must not point to DATABASE_URL")
 
 
