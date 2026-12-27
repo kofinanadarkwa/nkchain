@@ -118,6 +118,7 @@ nkchain admin users list
 nkchain admin users verify USER_ID --verified
 nkchain admin users set-password USER_ID
 nkchain admin audit-logs
+nkchain admin reverse-transaction TRANSACTION_ID --reference reversal-reference
 
 nkchain system health
 nkchain system version
