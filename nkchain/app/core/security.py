@@ -1,13 +1,11 @@
-"""
-Authentication and authorization dependencies.
+"""Authentication and authorization dependencies for NKChain.
 
-Tokens identify the caller; account ownership and privileged roles are
-then checked server-side. Hiding CLI actions is only a usability measure
-and is never treated as an authorization boundary.
+The database remains authoritative for roles and verification. JWT claims
+identify a session but never grant permissions on their own.
 """
-
 import os
 from datetime import datetime, timedelta, timezone
+from uuid import uuid4
 
 import jwt
 from fastapi import Depends, HTTPException, status
@@ -17,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.database.connection import get_db
 from app.models.user import User
+from app.models.revoked_token import RevokedToken
 
 _password_hash = PasswordHash.recommended()
 _bearer = HTTPBearer(auto_error=False)
@@ -43,43 +42,63 @@ def create_access_token(user: User) -> str:
     payload = {
         "sub": str(user.id),
         "role": user.role,
+        "jti": str(uuid4()),
         "iat": now,
         "exp": now + timedelta(minutes=30),
     }
     return jwt.encode(payload, _secret(), algorithm=_ALGORITHM)
 
 
-def get_current_user(
+def decode_access_token(token: str) -> dict:
+    try:
+        return jwt.decode(token, _secret(), algorithms=[_ALGORITHM])
+    except (jwt.InvalidTokenError, RuntimeError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired authentication token",
+            headers={"WWW-Authenticate": "Bearer"},
+        ) from exc
+
+
+def get_token_payload(
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
+) -> dict:
+    if credentials is None or credentials.scheme.lower() != "bearer":
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication is required",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    payload = decode_access_token(credentials.credentials)
+    if not payload.get("jti") or not payload.get("sub"):
+        raise HTTPException(status_code=401, detail="Invalid authentication token")
+    return payload
+
+
+def get_current_user(
+    payload: dict = Depends(get_token_payload),
     db: Session = Depends(get_db),
 ) -> User:
-    unauthorized = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Authentication is required",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
-    if credentials is None:
-        raise unauthorized
+    revoked = db.query(RevokedToken).filter(RevokedToken.jti == payload["jti"]).first()
+    if revoked is not None:
+        raise HTTPException(status_code=401, detail="This session has been revoked")
     try:
-        payload = jwt.decode(
-            credentials.credentials,
-            _secret(),
-            algorithms=[_ALGORITHM],
-        )
         user_id = int(payload["sub"])
-    except (jwt.InvalidTokenError, KeyError, TypeError, ValueError, RuntimeError):
-        raise unauthorized
-
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=401, detail="Invalid authentication token") from exc
     user = db.query(User).filter(User.id == user_id).first()
     if user is None:
-        raise unauthorized
+        raise HTTPException(status_code=401, detail="Authentication is required")
     return user
 
 
-def require_verified_admin(user: User = Depends(get_current_user)) -> User:
-    if user.role != "ADMIN" or not user.is_verified:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="A verified administrator is required",
-        )
+def require_verified_user(user: User = Depends(get_current_user)) -> User:
+    if not user.is_verified:
+        raise HTTPException(status_code=403, detail="Your NKChain account is awaiting verification")
+    return user
+
+
+def require_verified_admin(user: User = Depends(require_verified_user)) -> User:
+    if user.role != "ADMIN":
+        raise HTTPException(status_code=403, detail="A verified administrator is required")
     return user
