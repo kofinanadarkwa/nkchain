@@ -25,6 +25,7 @@ from app.services.ledger_service import (
     get_account_balance,
     fund_account,
     _assert_transaction_balanced,
+    reverse_transaction,
 )
 from app.database.initialization import initialize_system_accounts
 
@@ -453,5 +454,74 @@ def test_transaction_cannot_balance_by_netting_different_assets(db):
         _assert_transaction_balanced(db, transaction.id)
 
     db.rollback()
+
+
+
+
+def test_reversal_posts_compensating_entries_without_mutating_original(db):
+    create_test_asset(db)
+    sender, receiver = create_user_accounts(db, "reversal_sender", "reversal_receiver")
+    prepare_funding(db)
+    fund_account(db, sender.id, "USDT", Decimal("100"), "reversal-funding")
+    db.commit()
+
+    original = create_transfer(
+        db, "original-to-reverse", sender.id, receiver.id, "USDT", Decimal("30")
+    )
+    db.commit()
+    original_entries_before = (
+        db.query(LedgerEntry)
+        .filter(LedgerEntry.transaction_id == original.id)
+        .order_by(LedgerEntry.id)
+        .all()
+    )
+    original_values_before = [
+        (entry.account_id, entry.asset_id, entry.debit, entry.credit)
+        for entry in original_entries_before
+    ]
+
+    reversal = reverse_transaction(db, original.id, "reversal-reference-001")
+    db.commit()
+
+    assert reversal.reversal_of_id == original.id
+    assert get_account_balance(db, sender.id, "USDT") == Decimal("100")
+    assert get_account_balance(db, receiver.id, "USDT") == Decimal("0")
+
+    original_entries_after = (
+        db.query(LedgerEntry)
+        .filter(LedgerEntry.transaction_id == original.id)
+        .order_by(LedgerEntry.id)
+        .all()
+    )
+    assert [
+        (entry.account_id, entry.asset_id, entry.debit, entry.credit)
+        for entry in original_entries_after
+    ] == original_values_before
+
+    # A retry with the same original transaction and reference is idempotent.
+    retry = reverse_transaction(db, original.id, "reversal-reference-001")
+    assert retry.id == reversal.id
+
+
+def test_reversal_rejects_when_recipient_has_spent_the_funds(db):
+    create_test_asset(db)
+    sender, receiver, third_party = create_user_accounts(
+        db, "reversal_sender_spent", "reversal_receiver_spent", "reversal_third_party"
+    )
+    prepare_funding(db)
+    fund_account(db, sender.id, "USDT", Decimal("100"), "reversal-spend-funding")
+    db.commit()
+
+    original = create_transfer(
+        db, "original-spend-reversal", sender.id, receiver.id, "USDT", Decimal("30")
+    )
+    db.commit()
+    create_transfer(
+        db, "receiver-spends-funds", receiver.id, third_party.id, "USDT", Decimal("25")
+    )
+    db.commit()
+
+    with pytest.raises(ValueError, match="Insufficient USDT balance"):
+        reverse_transaction(db, original.id, "cannot-reverse-spent-funds")
 
 
