@@ -75,3 +75,37 @@ def test_direct_command_runs_when_session_has_required_permission(monkeypatch):
     assert result.exit_code == 0
     assert calls["create"] == 1
     assert json.loads(result.stdout)["id"] == 8
+
+
+
+def test_interactive_menu_renders_choices_vertically(monkeypatch):
+    """Every interactive choice is rendered as its own Rich table row."""
+    from io import StringIO
+    from rich.console import Console
+
+    output = StringIO()
+    monkeypatch.setattr(cli, "console", Console(file=output, force_terminal=False))
+    monkeypatch.setattr(cli.Prompt, "ask", lambda *args, **kwargs: "2")
+
+    selected = cli._menu(
+        "Welcome menu",
+        [
+            ("1", "Create profile"),
+            ("2", "Sign in"),
+            ("0", "Exit"),
+        ],
+    )
+
+    rendered = output.getvalue()
+    assert selected == "2"
+    assert "Create profile" in rendered
+    assert "Sign in" in rendered
+    assert "Exit" in rendered
+    assert rendered.index("Create profile") < rendered.index("Sign in") < rendered.index("Exit")
+
+
+def test_interactive_menu_rejects_invalid_default():
+    import pytest
+
+    with pytest.raises(ValueError, match="default menu choice"):
+        cli._menu("Invalid menu", [("1", "Continue")], default="0")
