@@ -1,0 +1,51 @@
+The test environment verifies that the backend works correctly without depending on the production database.
+
+
+                 PYTEST
+                   │
+                   ▼
+             tests/conftest.py
+                   │
+          ┌────────┴───────┐
+          │                │
+          ▼                ▼
+       db fixture      client fixture
+          │                │
+          │                │
+          ▼                ▼
+    TestSessionLocal    HTTPX TestClient
+          │                │
+          │                ▼
+          │           FastAPI app
+          │                │
+          │                ▼
+          │           API endpoints
+          │                │
+          │                ▼
+          │           Service layer
+          │                │
+          └────────┬───────┘
+                   │
+                   ▼
+             TEST DATABASE
+              nkchain_test
+                   │
+                   ▼
+           Test assertions
+                   │
+                   ▼
+          PASS / FAIL RESULTS
+
+Responsibilities of the test files:
+
+| Test file                | What it verifies                                           |
+|--------------------------|------------------------------------------------------------|
+| `conftest.py`            | Shared database and API client fixtures.                   |
+| `test_users.py`          | User creation and retrieval.                               |
+| `test_accounts.py`       | Account operations and database constraints.               |
+| `test_assets.py`         | Asset registration, normalization and precision.           |
+| `test_initialization.py` | Creation of required system accounts.                      |
+| `test_ledger.py`         | Ledger entries, balance calculations and accounting rules. |
+| `test_transfers.py`      | Transfer execution, validation and duplicate references.   |
+
+app/database/test_connection.py configures the test database infrastructure. tests/conftest.py uses that infrastructure to provide reusable test fixtures.

@@ -1,0 +1,69 @@
+"""
+This module defines NKChain's LedgerTransaction model.
+
+A ledger transaction represents one financial event. Its entries hold
+the accounting movements; the transaction groups them under a stable
+reference so retries and audits can identify the same operation.
+"""
+
+from datetime import datetime, timezone
+from enum import StrEnum
+
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.database.connection import Base
+
+
+class TransactionStatus(StrEnum):
+    """Lifecycle states for a financial event."""
+
+    PENDING = "PENDING"
+    COMPLETED = "COMPLETED"
+    FAILED = "FAILED"
+
+
+class LedgerTransaction(Base):
+    __tablename__ = "ledger_transactions"
+
+    __table_args__ = (
+        UniqueConstraint("reversal_of_id", name="uq_ledger_transactions_reversal_of"),
+        CheckConstraint(
+            "status IN ('PENDING', 'COMPLETED', 'FAILED')",
+            name="check_transaction_status",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    reference: Mapped[str] = mapped_column(
+        String(100),
+        unique=True,
+        nullable=False,
+    )
+
+    # A retry must match the original request, not merely reuse its key.
+    # Nullable preserves compatibility with historical transactions.
+    request_hash: Mapped[str | None] = mapped_column(
+        String(64),
+        nullable=True,
+    )
+
+    # A compensating transaction points to its original posting; the unique
+    # constraint prevents two independent reversals of the same event.
+    reversal_of_id: Mapped[int | None] = mapped_column(
+        ForeignKey("ledger_transactions.id"),
+        nullable=True,
+    )
+
+    status: Mapped[str] = mapped_column(
+        String(20),
+        default=TransactionStatus.PENDING.value,
+        nullable=False,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
