@@ -17,6 +17,8 @@ from app.models.user import User
 
 def main() -> None:
     username = input("Administrator username: ").strip()
+    if not username:
+        raise SystemExit("Administrator username cannot be empty.")
     password = getpass.getpass("New password (12+ characters): ")
     confirmation = getpass.getpass("Confirm password: ")
     if len(password) < 12 or password != confirmation:
