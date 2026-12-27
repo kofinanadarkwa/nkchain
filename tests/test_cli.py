@@ -127,4 +127,4 @@ def test_interactive_menu_reprompts_for_invalid_choice(monkeypatch):
     selected = cli._menu("Test menu", [("1", "Continue")])
 
     assert selected == "1"
-    assert prompts == ["Select an option:", "Select an option:"]
+    assert prompts == ["Select an option", "Select an option"]
