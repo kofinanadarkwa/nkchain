@@ -1,14 +1,9 @@
-
 """
 This module defines NKChain's LedgerTransaction model.
 
-A ledger transaction represents a financial event.
-
-It provides the transaction's identity, unique reference,
-lifecycle status and creation timestamp.
-
-The actual accounting movements are recorded separately
-in LedgerEntry records associated with the transaction.
+A ledger transaction represents one financial event. Its entries hold
+the accounting movements; the transaction groups them under a stable
+reference so retries and audits can identify the same operation.
 """
 
 from datetime import datetime, timezone
@@ -21,9 +16,7 @@ from app.database.connection import Base
 
 
 class TransactionStatus(StrEnum):
-    """
-    Defines the permitted lifecycle statuses of a transaction.
-    """
+    """Lifecycle states for a financial event."""
 
     PENDING = "PENDING"
     COMPLETED = "COMPLETED"
@@ -31,16 +24,6 @@ class TransactionStatus(StrEnum):
 
 
 class LedgerTransaction(Base):
-    """
-    Represents a financial event recorded by NKChain.
-
-    Each transaction has a unique reference that helps prevent
-    duplicate financial operations.
-
-    The transaction groups its associated ledger entries,
-    which record the actual debit and credit movements.
-    """
-
     __tablename__ = "ledger_transactions"
 
     __table_args__ = (
@@ -50,14 +33,19 @@ class LedgerTransaction(Base):
         ),
     )
 
-    id: Mapped[int] = mapped_column(
-        primary_key=True,
-    )
+    id: Mapped[int] = mapped_column(primary_key=True)
 
     reference: Mapped[str] = mapped_column(
         String(100),
         unique=True,
         nullable=False,
+    )
+
+    # A retry must match the original request, not merely reuse its key.
+    # Nullable preserves compatibility with historical transactions.
+    request_hash: Mapped[str | None] = mapped_column(
+        String(64),
+        nullable=True,
     )
 
     status: Mapped[str] = mapped_column(
