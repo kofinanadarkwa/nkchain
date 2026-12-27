@@ -54,7 +54,10 @@ def get_account_endpoint(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    account = get_account(db, account_id)
+    try:
+        account = get_account(db, account_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail="Account not found") from exc
     if account.user_id != current_user.id:
         raise HTTPException(status_code=404, detail="Account not found")
     return account
