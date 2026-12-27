@@ -1,42 +1,32 @@
-
 """
-This module defines the Pydantic schemas for transfer requests and responses.
+Pydantic schemas for transfer requests and responses.
 
-Transfer schemas are kept separate from account schemas because a transfer
-represents an operation between accounts, rather than an account itself.
+The request reference is mandatory at the HTTP boundary: only the caller
+can retain a stable idempotency key across network retries.
 """
 
 from decimal import Decimal
-from typing import Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 
 
 class TransferCreate(BaseModel):
-    """
-    Defines the information required to initiate a transfer.
+    sender_account_id: int = Field(gt=0)
+    receiver_account_id: int = Field(gt=0)
+    asset: str = Field(min_length=1, max_length=20)
+    amount: Decimal = Field(gt=0)
+    reference: str = Field(min_length=1, max_length=100)
 
-    The client identifies the sending and receiving accounts, specifies
-    the asset and amount, and may provide a reference for idempotency.
-    """
-
-    sender_account_id: int
-    receiver_account_id: int
-    asset: str
-    amount: Decimal
-
-    # Optional client-provided idempotency key.
-    # When omitted, the transfer service generates a reference.
-    reference: Optional[str] = None
+    @field_validator("reference")
+    @classmethod
+    def normalize_reference(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Transaction reference cannot be empty")
+        return value
 
 
 class TransferResponse(BaseModel):
-    """
-    Defines the information returned after a transfer is created.
-
-    The response identifies the resulting ledger transaction.
-    """
-
     transaction_id: int
     reference: str
     status: str
