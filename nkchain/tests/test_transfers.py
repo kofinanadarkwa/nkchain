@@ -127,10 +127,8 @@ def test_api_transfer_success_and_duplicate_conflict(client, db):
     # Reusing the same reference and identical payload returns the original posting.
     duplicate_response = client.post("/transfers/", json=payload)
 
-    assert duplicate_response.status_code == 409
-    assert duplicate_response.json()["detail"] == (
-        "The transfer conflicts with an existing record or database constraint."
-)
+    assert duplicate_response.status_code == 200
+    assert duplicate_response.json()["transaction_id"] == data["transaction_id"]
 def test_api_transfer_insufficient_funds(client, db):
     alice_account, bob_account = prepare_transfer_accounts(
         db=db,
@@ -234,5 +232,6 @@ def test_api_transfer_rejects_system_accounts(
 
     response = client.post("/transfers/", json=payload)
 
-    assert response.status_code == 400
+    expected_status = 404 if sender_type == "SYSTEM" else 400
+    assert response.status_code == expected_status
     assert response.json()["detail"] == expected_detail
