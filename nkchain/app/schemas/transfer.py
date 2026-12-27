@@ -30,3 +30,15 @@ class TransferResponse(BaseModel):
     transaction_id: int
     reference: str
     status: str
+
+
+class ReversalCreate(BaseModel):
+    reference: str = Field(min_length=1, max_length=100)
+
+    @field_validator("reference")
+    @classmethod
+    def normalize_reference(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Reversal reference cannot be empty")
+        return value
