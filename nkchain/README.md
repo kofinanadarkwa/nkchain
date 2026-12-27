@@ -132,14 +132,16 @@ Ctrl + C
 Update `.env` with your PostgreSQL connection details.
 
 ## Client Setup
-```
-On windows:
-Open up a separate CLI terminal and change to root project directory.
 
-Activate the same python virtual environment as the backend using venv\Scripts\activate.(Don't create a new virtual enviroment)
+Open a separate terminal in the `nkchain/` project directory and activate the same virtual environment as the backend.
 
-Run python -m client.main in the terminal.
+```powershell
+python -m client.main
 ```
+
+The terminal client asks the user to register or log in before showing account operations. It uses the authenticated profile to hide administrator operations from ordinary customers. The backend independently enforces all permissions, so changing the terminal UI cannot grant additional access.
+
+For asset administration, sign in with a verified administrator account. Transfer references are generated before submission when left blank; keep the reference if the same transfer must be retried.
 
 Complete any required database initialization or migrations before running the application.
 
