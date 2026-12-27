@@ -26,10 +26,15 @@ def test_registration_login_and_bearer_authenticated_account_creation(client, db
     assert response.json()["user_id"] == user_id
 
 
-def test_unverified_customer_cannot_mutate_asset_registry(client):
+def test_unverified_customer_cannot_mutate_asset_registry(client, db, auth_headers):
+    from app.core.security import get_current_user
+    from app.main import app
+    user = User(username="unverified_asset_customer", role="CUSTOMER", is_verified=False)
+    db.add(user); db.commit(); db.refresh(user)
+    app.dependency_overrides.pop(get_current_user, None)
     response = client.post("/assets/", json={
         "symbol": "TEST", "name": "Test Asset", "decimal_places": 6
-    })
+    }, headers=auth_headers(user))
     assert response.status_code == 403
 
 
