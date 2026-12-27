@@ -84,7 +84,7 @@ def test_interactive_menu_renders_choices_vertically(monkeypatch):
     from rich.console import Console
 
     output = StringIO()
-    monkeypatch.setattr(cli, "console", Console(file=output, width=80, force_terminal=False))
+    monkeypatch.setattr(cli, "console", Console(file=output, width=80, force_terminal=True))
     monkeypatch.setattr(cli.Prompt, "ask", lambda *args, **kwargs: "2")
 
     selected = cli._menu(
