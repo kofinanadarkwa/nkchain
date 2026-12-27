@@ -9,9 +9,11 @@ across the API, service and database layers.
 
 import pytest
 from fastapi.testclient import TestClient
+from types import SimpleNamespace
 
 from app.main import app
 from app.database.connection import get_db
+from app.core.security import get_current_user
 from app.models import User
 
 
@@ -29,6 +31,9 @@ def client(db):
             pass
 
     app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+        id=1, role="ADMIN", is_verified=True
+    )
 
     try:
         yield TestClient(app)
@@ -44,6 +49,7 @@ def test_api_create_user(client, db):
 
     payload = {
         "username": "new_test_user",
+        "password": "CorrectHorseBattery12!",
     }
 
     response = client.post("/users/", json=payload)
@@ -75,6 +81,7 @@ def test_api_create_user_rejects_duplicate_username(client):
 
     payload = {
         "username": "duplicate_user",
+        "password": "CorrectHorseBattery12!",
     }
 
     first_response = client.post("/users/", json=payload)
@@ -108,6 +115,7 @@ def test_api_create_user_rejects_username_longer_than_50_characters(client):
 
     payload = {
         "username": "a" * 51,
+        "password": "CorrectHorseBattery12!",
     }
 
     response = client.post("/users/", json=payload)
