@@ -83,9 +83,10 @@ def _menu(title: str, options: list[tuple[str, str]]) -> str:
 
     choices = [key.upper() for key, _label in options]
 
-    table = Table(show_header=True, header_style="bold cyan")
-    table.add_column("Option", style="bold cyan", justify="center", width=8)
-    table.add_column("Action")
+    # Keep the menu focused on choices; column labels add unnecessary clutter.
+    table = Table(show_header=False, box=None, pad_edge=False)
+    table.add_column(style="bold cyan", justify="center", width=8)
+    table.add_column()
     for key, label in options:
         table.add_row(key, label)
 
@@ -103,10 +104,8 @@ def _guest_then_dashboard():
     try:
         api.health()
         while True:
-            console.print(Panel("A multi-asset ledger and settlement platform.",
-                                title="Welcome to NKChain", border_style="cyan"))
             choice = _menu(
-                "Welcome menu",
+                "Welcome to NKChain",
                 [
                     ("1", "Create profile"),
                     ("2", "Sign in"),
