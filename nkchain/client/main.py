@@ -150,6 +150,24 @@ def _dashboard():
                     _show(api.list_user_accounts(),"My accounts")
                     _show(api.balances(IntPrompt.ask("Account ID")),"Ledger-derived balances")
                 elif selected == "Asset registry": _show(api.list_assets())
+                elif selected == "Asset administration":
+                    action = Prompt.ask("1. Register  2. Activate  3. Deactivate  0. Back", choices=["0","1","2","3"])
+                    if action == "1":
+                        symbol = Prompt.ask("Symbol").upper()
+                        name = Prompt.ask("Asset name")
+                        decimals = IntPrompt.ask("Decimal places", default=6)
+                        if Confirm.ask("Register this asset?", default=False):
+                            _show(api.register_asset(symbol, name, decimals))
+                    elif action == "2":
+                        _show(api.set_asset_active(Prompt.ask("Symbol"), True))
+                    elif action == "3":
+                        _show(api.set_asset_active(Prompt.ask("Symbol"), False))
+                elif selected == "Transaction reversal":
+                    txid = IntPrompt.ask("Original transaction ID")
+                    ref = Prompt.ask("Unique reversal reference", default="reversal-" + str(uuid4()))
+                    _show({"transaction_id": txid, "reference": ref}, "Reversal review")
+                    if Confirm.ask("Post compensating reversal?", default=False):
+                        _show(api.reverse_transaction(txid, ref))
                 elif selected == "User administration":
                     _show(api.list_users(),"Users")
                     if Confirm.ask("Change a user's verification?",default=False):
