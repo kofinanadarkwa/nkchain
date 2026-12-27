@@ -38,9 +38,21 @@ def _api():
     return NKChainClient(token=get_token())
 
 
-def _run(action):
+def _run(action, permission: str | None = None):
+    """Run a CLI operation after a fresh client-side permission check.
+
+    This check improves discoverability and feedback only. Every API route
+    independently enforces authorization and remains the security boundary.
+    """
     api = _api()
     try:
+        if permission:
+            granted = api.permissions().get("permissions", [])
+            if permission not in granted:
+                raise APIError(
+                    f"Permission required: {permission}. "
+                    "This operation is not available to the current session."
+                )
         result = action(api)
         if result is not None: _show(result)
         return result
@@ -179,9 +191,31 @@ def _dashboard():
                         _show(api.reverse_transaction(txid, ref))
                 elif selected == "User administration":
                     _show(api.list_users(),"Users")
-                    if Confirm.ask("Change a user's verification?",default=False):
-                        uid=IntPrompt.ask("User ID")
-                        _show(api.verify_user(uid,Confirm.ask("Set verified?",default=True)))
+                    action = Prompt.ask(
+                        "1. Change verification  2. Provision password  0. Back",
+                        choices=["0", "1", "2"], default="0"
+                    )
+                    if action == "1":
+                        uid = IntPrompt.ask("User ID")
+                        verified = Confirm.ask("Set verified?", default=True)
+                        if Confirm.ask(f"Set user {uid} verified={verified}?", default=False):
+                            _show(api.verify_user(uid, verified))
+                    elif action == "2":
+                        uid = IntPrompt.ask("User ID")
+                        password = Prompt.ask(
+                            "New password (minimum 12 characters)",
+                            password=True
+                        )
+                        confirmation = Prompt.ask("Confirm new password", password=True)
+                        if password != confirmation:
+                            console.print("[red]Passwords do not match.[/red]")
+                        elif len(password) < 12 or len(password) > 128:
+                            console.print("[red]Password must contain 12–128 characters.[/red]")
+                        elif Confirm.ask(
+                            f"Provision a new password for user {uid}?",
+                            default=False
+                        ):
+                            _show(api.set_user_password(uid, password))
                 elif selected == "Administrative audit log": _show(api.audit_logs())
             except (APIError,ValueError) as exc:
                 console.print(f"[red]{exc}[/red]")
@@ -234,15 +268,15 @@ def auth_logout():
 
 @accounts_app.command("create")
 def account_create(yes:bool=typer.Option(False,"--yes")):
-    if yes or Confirm.ask("Create an account?",default=False): _run(lambda api:api.create_account())
+    if yes or Confirm.ask("Create an account?",default=False): _run(lambda api:api.create_account(), "account:create")
 
 
 @accounts_app.command("list")
-def account_list(): _run(lambda api:api.list_user_accounts())
+def account_list(): _run(lambda api:api.list_user_accounts(), "account:read")
 
 
 @accounts_app.command("get")
-def account_get(account_id:int): _run(lambda api:api.get_account(account_id))
+def account_get(account_id:int): _run(lambda api:api.get_account(account_id), "account:read")
 
 
 @transfers_app.command("create")
@@ -254,66 +288,66 @@ def transfer_create(sender:int=typer.Option(...),receiver:int=typer.Option(...),
         if not yes and not Confirm.ask("Submit this transfer?",default=False):
             return {"cancelled":True,"reference":reference}
         return api.transfer(sender,receiver,asset,amount,reference)
-    _run(action)
+    _run(action, "transfer:create")
 
 
 @transfers_app.command("list")
-def transfer_list(limit:int=typer.Option(100,min=1,max=500)): _run(lambda api:api.list_transactions(limit))
+def transfer_list(limit:int=typer.Option(100,min=1,max=500)): _run(lambda api:api.list_transactions(limit), "transaction:read")
 
 
 @transfers_app.command("get")
-def transfer_get(reference:str): _run(lambda api:api.get_transfer(reference))
+def transfer_get(reference:str): _run(lambda api:api.get_transfer(reference), "transaction:read")
 
 
 @assets_app.command("list")
-def asset_list(): _run(lambda api:api.list_assets())
+def asset_list(): _run(lambda api:api.list_assets(), "asset:read")
 
 
 @assets_app.command("get")
-def asset_get(symbol:str): _run(lambda api:api.get_asset(symbol))
+def asset_get(symbol:str): _run(lambda api:api.get_asset(symbol), "asset:read")
 
 
 @balances_app.command("get")
-def balance_get(account_id:int): _run(lambda api:api.balances(account_id))
+def balance_get(account_id:int): _run(lambda api:api.balances(account_id), "balance:read")
 
 
 @admin_assets.command("register")
 def admin_asset_register(symbol:str,name:str,decimals:int=typer.Option(...,min=0,max=18),
                           yes:bool=typer.Option(False,"--yes")):
     if yes or Confirm.ask(f"Register {symbol.upper()}?",default=False):
-        _run(lambda api:api.register_asset(symbol,name,decimals))
+        _run(lambda api:api.register_asset(symbol,name,decimals), "asset:create")
 
 
 @admin_assets.command("activate")
 def admin_asset_activate(symbol: str, yes: bool = typer.Option(False, "--yes")):
     if yes or Confirm.ask("Activate " + symbol.upper() + "?", default=False):
-        _run(lambda api: api.set_asset_active(symbol, True))
+        _run(lambda api: api.set_asset_active(symbol, True), "asset:activate")
 
 
 @admin_assets.command("deactivate")
 def admin_asset_deactivate(symbol: str, yes: bool = typer.Option(False, "--yes")):
     if yes or Confirm.ask("Deactivate " + symbol.upper() + "?", default=False):
-        _run(lambda api: api.set_asset_active(symbol, False))
+        _run(lambda api: api.set_asset_active(symbol, False), "asset:deactivate")
 
 
 @admin_users.command("list")
-def admin_users_list(): _run(lambda api:api.list_users())
+def admin_users_list(): _run(lambda api:api.list_users(), "user:read")
 
 
 @admin_users.command("verify")
 def admin_user_verify(user_id: int, verified: bool=typer.Option(True,"--verified/--unverified"),
                       yes: bool=typer.Option(False,"--yes")):
     if yes or Confirm.ask(f"Set user {user_id} verified={verified}?",default=False):
-        _run(lambda api:api.verify_user(user_id,verified))
+        _run(lambda api:api.verify_user(user_id,verified), "user:verify")
 
 
 @admin_users.command("set-password")
 def admin_user_password(user_id:int,password:str=typer.Option(...,prompt=True,hide_input=True,confirmation_prompt=True)):
-    _run(lambda api:api.set_user_password(user_id,password))
+    _run(lambda api:api.set_user_password(user_id,password), "user:credentials")
 
 
 @admin_app.command("audit-logs")
-def admin_audit_logs(limit:int=typer.Option(100,min=1,max=500)): _run(lambda api:api.audit_logs(limit))
+def admin_audit_logs(limit:int=typer.Option(100,min=1,max=500)): _run(lambda api:api.audit_logs(limit), "audit:read")
 
 
 @system_app.command("health")
@@ -328,7 +362,7 @@ def system_version(): _show({"cli_version":"1.0.0"},"NKChain CLI")
 def admin_reverse_transaction(transaction_id: int, reference: str = typer.Option(..., prompt=True),
                               yes: bool = typer.Option(False, "--yes")):
     if yes or Confirm.ask('Post a compensating reversal?', default=False):
-        _run(lambda api: api.reverse_transaction(transaction_id, reference))
+        _run(lambda api: api.reverse_transaction(transaction_id, reference), "transaction:reverse")
 
 
 if __name__ == "__main__":
