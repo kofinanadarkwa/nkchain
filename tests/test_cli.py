@@ -1,5 +1,6 @@
 """Smoke tests for the interactive/direct hybrid terminal entry point."""
 import json
+import pytest
 
 from typer.testing import CliRunner
 
@@ -251,7 +252,11 @@ def test_unverified_dashboard_rerenders_when_verification_changes(monkeypatch):
     assert "Accounts" in rendered
 
 
-def test_verified_dashboard_home_menu_is_rendered_once(monkeypatch):
+@pytest.mark.parametrize(
+    ("role", "is_admin"),
+    [("CUSTOMER", False), ("ADMIN", True)],
+)
+def test_verified_dashboard_home_menu_is_rendered_once(monkeypatch, role, is_admin):
     """Verified customer/admin home menus stay visible while actions run."""
     from io import StringIO
     from rich.console import Console
@@ -271,9 +276,9 @@ def test_verified_dashboard_home_menu_is_rendered_once(monkeypatch):
             return {
                 "id": 2,
                 "username": "verified_admin",
-                "role": "ADMIN",
+                "role": role,
                 "is_verified": True,
-                "is_admin": True,
+                "is_admin": is_admin,
             }
 
         def permissions(self):
