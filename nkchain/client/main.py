@@ -4,6 +4,7 @@ Both interfaces use the same HTTPX adapter. The client is not an authorization
 boundary; the API independently checks identity, verification and permissions.
 """
 from uuid import uuid4
+import json
 import typer
 from rich.console import Console
 from rich.panel import Panel
@@ -13,6 +14,7 @@ from client.api_client import NKChainClient, APIError
 from client.session import get_token, save_token, clear_token
 
 console = Console()
+OUTPUT_FORMAT = 'table'
 app = typer.Typer(name="nkchain", help="NKChain ledger and settlement terminal.",
                   invoke_without_command=True, no_args_is_help=False)
 auth_app = typer.Typer(help="Register, authenticate and manage the CLI session.")
@@ -40,7 +42,7 @@ def _run(action):
     api = _api()
     try:
         result = action(api)
-        if result is not None: console.print(result)
+        if result is not None: _show(result)
         return result
     except (APIError, RuntimeError, ValueError) as exc:
         typer.echo(str(exc), err=True)
@@ -50,7 +52,10 @@ def _run(action):
 
 
 def _show(value, title="NKChain"):
-    console.print(Panel.fit(str(value), title=title, border_style="cyan"))
+    if OUTPUT_FORMAT == "json":
+        console.print(json.dumps(value, default=str, indent=2), markup=False)
+    else:
+        console.print(Panel.fit(str(value), title=title, border_style="cyan"))
 
 
 def _guest_then_dashboard():
@@ -181,8 +186,13 @@ def _dashboard():
 
 
 @app.callback()
-def root(ctx: typer.Context):
+def root(ctx: typer.Context, output: str = typer.Option("table", "--output", case_sensitive=False,
+              help="Output format for direct commands: table or json.")):
     """Open the dashboard when no direct command is supplied."""
+    global OUTPUT_FORMAT
+    if output not in {"table", "json"}:
+        raise typer.BadParameter("Choose table or json for --output.")
+    OUTPUT_FORMAT = output
     if ctx.invoked_subcommand is None:
         try:
             if get_token():
