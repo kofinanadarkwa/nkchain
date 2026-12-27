@@ -73,27 +73,34 @@ def _show(value, title="NKChain"):
 
 
 
-def _menu(title: str, options: list[tuple[str, str]]) -> str:
-    """Render a vertical menu and return a validated option key.
+def _menu(
+    title: str,
+    options: list[tuple[str, str]],
+    *,
+    render: bool = True,
+) -> str:
+    """Return a validated menu choice, optionally rendering the menu first.
 
-    The prompt stays minimal; invalid choices are handled here rather than
-    exposing Rich's choices/default suffix. API authorization remains authoritative.
+    Interactive dashboards render their home menu once and then keep accepting
+    choices against the same visible menu. Submenus use the default rendering
+    behavior because they represent a distinct navigation level.
     """
     if not options:
         raise ValueError("A menu must contain at least one option.")
 
     choices = [key.upper() for key, _label in options]
 
-    # Keep the menu focused on choices; column labels add unnecessary clutter.
-    table = Table(show_header=False, box=None, pad_edge=False)
-    table.add_column(style="bold cyan", justify="center", width=8)
-    table.add_column(justify="center")
-    for key, label in options:
-        table.add_row(key, label)
+    if render:
+        # Keep the menu focused on choices; column labels add unnecessary clutter.
+        table = Table(show_header=False, box=None, pad_edge=False)
+        table.add_column(style="bold cyan", justify="center", width=8)
+        table.add_column(justify="center")
+        for key, label in options:
+            table.add_row(key, label)
 
-    # Center both the option rows and the complete menu panel in the terminal.
-    menu_panel = Panel.fit(table, title=title, border_style="cyan")
-    console.print(Align.center(menu_panel))
+        # Center both the option rows and the complete menu panel in the terminal.
+        menu_panel = Panel.fit(table, title=title, border_style="cyan")
+        console.print(Align.center(menu_panel))
 
     while True:
         choice = Prompt.ask("Select an option").strip().upper()
@@ -106,6 +113,7 @@ def _guest_then_dashboard():
     api = NKChainClient()
     try:
         api.health()
+        render_menu = True
         while True:
             choice = _menu(
                 "Welcome to NKChain",
@@ -115,7 +123,9 @@ def _guest_then_dashboard():
                     ("3", "About"),
                     ("0", "Exit"),
                 ],
+                render=render_menu,
             )
+            render_menu = False
             if choice == "0": return
             if choice == "3":
                 _show("Balances are derived from double-entry ledger postings. Transfers are atomic and use stable idempotency references.", "About NKChain")
@@ -147,9 +157,16 @@ def _dashboard():
         except APIError:
             clear_token()
             return False
+        # Keep the home screen visible while the user performs multiple operations.
+        # Re-render only when the user's verification state changes.
+        render_menu = True
         while True:
-            console.print(Panel(f"Welcome, {user['username']} | {'VERIFIED' if user['is_verified'] else 'PENDING VERIFICATION'}",
-                                title="NKChain Financial Operations"))
+            if render_menu:
+                console.print(Panel(
+                    f"Welcome, {user['username']} | "
+                    f"{'VERIFIED' if user['is_verified'] else 'PENDING VERIFICATION'}",
+                    title="NKChain Financial Operations",
+                ))
             if not user["is_verified"]:
                 choice = _menu(
                     "Account status",
@@ -159,7 +176,9 @@ def _dashboard():
                         ("3", "Discover registered assets"),
                         ("0", "Sign out"),
                     ],
+                    render=render_menu,
                 )
+                render_menu = False
                 if choice == "0":
                     try: api.logout()
                     except APIError: pass
@@ -167,8 +186,13 @@ def _dashboard():
                     return False
                 if choice == "1": _show(user, "Profile")
                 if choice == "2":
+                    was_verified = user["is_verified"]
                     user = api.me()
                     permissions = api.permissions()["permissions"]
+                    if user["is_verified"] != was_verified:
+                        # Verification changed: rebuild the dashboard using the
+                        # newly returned identity and permission set.
+                        render_menu = True
                 if choice == "3":
                     _show(api.list_assets(), "Registered assets")
                 continue
@@ -187,7 +211,12 @@ def _dashboard():
                 ("P", "Profile and security"),
                 ("0", "Sign out"),
             ])
-            choice = _menu("Available operations", menu_options)
+            choice = _menu(
+                "Available operations",
+                menu_options,
+                render=render_menu,
+            )
+            render_menu = False
             if choice == "0":
                 try: api.logout()
                 except (APIError, RuntimeError, ValueError) as exc: console.print(f"[yellow]Revocation warning: {exc}[/yellow]")
