@@ -1,69 +1,33 @@
-
-"""
-This module exposes HTTP endpoints for NKChain users.
-
-The API layer handles incoming requests, delegates user
-operations to the user service, manages database transaction
-boundaries and translates database errors into HTTP responses.
-"""
+"""Public registration and administrator-only customer directory endpoints."""
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.security import require_verified_admin
 from app.database.connection import get_db
+from app.models.user import User
 from app.schemas.user import UserCreate, UserResponse
-from app.services.user_service import (
-    create_user as create_user_service,
-    get_users,
-)
-
+from app.services.user_service import create_user as create_user_service, get_users
 
 router = APIRouter(prefix="/users", tags=["Users"])
 
 
-@router.post(
-    "/",
-    response_model=UserResponse,
-    status_code=status.HTTP_201_CREATED,
-)
-def create_user_endpoint(
-    user_data: UserCreate,
-    db: Session = Depends(get_db),
-):
-    """
-    Creates a new user through the user service.
-
-    The API owns the transaction boundary and translates
-    duplicate username conflicts into HTTP 409 responses.
-    """
-
+@router.post("/", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
+def create_user_endpoint(user_data: UserCreate, db: Session = Depends(get_db)):
     try:
-        user = create_user_service(
-            db=db,
-            username=user_data.username,
-        )
-
+        user = create_user_service(db, user_data.username, user_data.password)
         db.commit()
         db.refresh(user)
-
         return user
-
-    except IntegrityError:
+    except IntegrityError as exc:
         db.rollback()
-
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="A user with this username already exists",
-        )
+        raise HTTPException(status_code=409, detail="A user with this username already exists") from exc
 
 
 @router.get("/", response_model=list[UserResponse])
-def list_users(db: Session = Depends(get_db)):
-    """
-    Returns all registered users.
-
-    The user service handles the database query.
-    """
-
+def list_users(
+    db: Session = Depends(get_db),
+    _: User = Depends(require_verified_admin),
+):
     return get_users(db=db)
