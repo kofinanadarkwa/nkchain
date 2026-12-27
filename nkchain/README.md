@@ -122,6 +122,10 @@ nkchain admin reverse-transaction TRANSACTION_ID --reference reversal-reference
 
 nkchain system health
 nkchain system version
+
+# Machine-readable output for automation
+nkchain --output json system version
+nkchain --output json accounts list
 ```
 
 Transfer references should be retained. If a network timeout makes the outcome uncertain, query the original reference or retry the exact same request with that same reference. Do not generate a new reference for a retry.
