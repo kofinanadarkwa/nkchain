@@ -43,6 +43,7 @@ def create_access_token(user: User) -> str:
         "sub": str(user.id),
         "role": user.role,
         "jti": str(uuid4()),
+        "token_version": user.token_version,
         "iat": now,
         "exp": now + timedelta(minutes=30),
     }
