@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Asset Registry request and response contracts.
+# Why this file matters: boundary validation rejects invalid symbols, names and precision before registry mutations.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 """Request and response contracts for the Asset Registry."""
 
 from pydantic import BaseModel, ConfigDict, Field

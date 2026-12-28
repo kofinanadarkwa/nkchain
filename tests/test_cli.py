@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Interactive and direct CLI behavior tests.
+# Why this file matters: protects user-facing navigation and command behavior without moving backend authority into the terminal.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 """Smoke tests for the interactive/direct hybrid terminal entry point."""
 import json
 import pytest

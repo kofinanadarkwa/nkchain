@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Registration, login, permissions and logout endpoints.
+# Why this file matters: HTTP authentication workflows are separated from password/token mechanics, while logout persists revocation server-side.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 """Registration, login, profile, permissions and session revocation endpoints."""
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, status

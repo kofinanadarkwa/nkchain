@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Transfer, transaction inspection and reversal endpoints.
+# Why this file matters: participant ownership and administrator permissions are enforced at the API boundary; postings and audit records share atomic commits.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 """Transfer endpoints with authenticated ownership and ledger-backed history."""
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.exc import IntegrityError

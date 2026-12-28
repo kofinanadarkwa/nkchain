@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: USER and SYSTEM account persistence model.
+# Why this file matters: database constraints enforce mutually exclusive customer ownership and internal system-code identities.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 
 """
 This module defines NKChain's Account database model.

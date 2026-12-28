@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Alembic runtime configuration and model metadata registration.
+# Why this file matters: migrations use the configured database URL and complete ORM metadata so schema evolution remains explicit and reproducible.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 """Alembic environment using the application's configured PostgreSQL URL."""
 
 import os

@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Transfer idempotency, validation and reversal tests.
+# Why this file matters: protects against duplicate movement, changed-payload key reuse and invalid compensating postings.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 
 """
 End-to-end tests for the transfer API.

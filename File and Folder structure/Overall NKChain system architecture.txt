@@ -1,58 +1,54 @@
-This shows how the client, backend, database and test environment fit together.
+OVERALL NKCHAIN SYSTEM ARCHITECTURE
 
-NKCHAIN
-│
-├── CLIENT ENVIRONMENT
-│   │
-│   └── client/
-│       ├── __init__.py
-│       ├── main.py
-│       ├── api_client.py
-│       ├── config.py
-│       └── display.py
-│
-│             │
-│             │ HTTP requests / responses
-│             ▼
-│
-├── BACKEND ENVIRONMENT
-│   │
-│   └── app/
-│       ├── __init__.py
-│       ├── main.py
-│       ├── assets.py
-│       │
-│       ├── api/
-│       ├── schemas/
-│       ├── services/
-│       ├── models/
-│       └── database/
-│
-│             │
-│             │ SQLAlchemy ORM
-│             ▼
-│
-├── DATABASE
-│   │
-│   └── PostgreSQL
-│       ├── Users
-│       ├── Accounts
-│       ├── Assets
-│       ├── Ledger Transactions
-│       └── Ledger Entries
-│
-│
-└── TEST ENVIRONMENT
-    │
-    ├── app/database/test_connection.py
-    │
-    └── tests/
-        ├── conftest.py
-        ├── test_users.py
-        ├── test_accounts.py
-        ├── test_assets.py
-        ├── test_initialization.py
-        ├── test_ledger.py
-        └── test_transfers.py
+The current runtime has a terminal client, FastAPI backend and PostgreSQL
+database. Automated tests use a separate database. Alembic manages schema
+changes independently of application startup.
 
-How to read it: The client communicates with the backend over HTTP. The backend performs business operations and persists data in PostgreSQL. The test environment exercises backend functionality using a separate test database.
+CLIENT
+------
+client/main.py       Rich dashboard and Typer direct commands.
+client/api_client.py Shared HTTPX adapter for both CLI modes.
+client/config.py     API base URL and request timeout.
+client/session.py    OS credential-manager storage and headless token support.
+
+             HTTP / JSON + bearer token
+                         |
+                         v
+
+BACKEND
+-------
+app/main.py           FastAPI composition and lifespan initialization.
+app/api/              Authentication, users, accounts, assets, transfers,
+                      and administrator endpoints.
+app/core/security.py  Password hashing, JWT validation, revocation,
+                      current identity, verification and role dependencies.
+app/schemas/          Request validation and response contracts.
+app/services/         User/account/asset workflows, transfer orchestration
+                      and ledger logic.
+app/models/           Identity, account, asset, audit, session and ledger data.
+app/database/         SQLAlchemy sessions and EXTERNAL_FUNDING initialization.
+
+                         |
+                         v
+
+POSTGRESQL
+----------
+users, accounts, assets, ledger_transactions, ledger_entries,
+audit_logs, revoked_tokens and alembic_version.
+
+TESTING AND SCHEMA LIFECYCLE
+----------------------------
+tests/ uses app/database/test_connection.py and TEST_DATABASE_URL.
+Fixtures create/drop test tables, so this database must be isolated from
+DATABASE_URL.
+
+migrations/env.py and migrations/versions/ define schema evolution.
+Production schema changes are not performed implicitly at startup.
+
+Trust boundaries
+----------------
+- CLI is an untrusted API consumer, not a privileged backend component.
+- FastAPI independently enforces authorization and account ownership.
+- Services implement business invariants but leave commit/rollback to callers.
+- PostgreSQL constraints and triggers provide defense in depth.
+- Diagram images are not modified by this update.

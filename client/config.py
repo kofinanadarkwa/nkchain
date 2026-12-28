@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Terminal client environment configuration.
+# Why this file matters: separates API endpoint and timeout choices from command behavior so one client can target different environments.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 
 """
 Configuration for the NKChain terminal client.

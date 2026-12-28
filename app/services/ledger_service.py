@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Core double-entry posting, balance, funding and reversal logic.
+# Why this file matters: financial invariants, deterministic row locks and flush-only persistence belong in one service boundary; callers retain atomic commit control.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 
 """
 This module manages NKChain's core ledger operations.

@@ -1,0 +1,250 @@
+# NKChain Manual
+
+Purpose: explain how to understand, configure, operate, test and safely evolve NKChain. This manual describes the repository as it exists now. It does not claim that NKChain broadcasts transactions to a public blockchain or has been deployed as a production payment network.
+
+## 1. System overview
+
+NKChain is a multi-asset ledger and settlement backend with a terminal client. Its core engineering problem is not merely accepting API requests: it is preserving financial correctness when requests are retried, concurrent operations overlap, credentials change and database schemas evolve.
+
+The two runtime surfaces are:
+
+1. A FastAPI backend that owns identity, authorization, account ownership, asset validation, ledger operations and persistence.
+2. A hybrid terminal client that provides a Rich interactive dashboard and Typer commands for automation.
+
+The client communicates with the backend over HTTP through one HTTPX adapter. It does not import service modules and does not connect directly to PostgreSQL.
+
+## 2. Repository map
+
+- app/api/: HTTP routes, authentication dependencies, ownership checks, response mapping and request-level transaction boundaries.
+- app/core/security.py: password hashing, JWT creation/validation, current-user resolution, token revocation and verified-role dependencies.
+- app/database/: application connection/session configuration, isolated test connection and system-account initialization.
+- app/models/: SQLAlchemy entities and database-level constraints.
+- app/schemas/: Pydantic request and response contracts.
+- app/services/: reusable user, account, asset, transfer and ledger rules.
+- client/: CLI entry point, shared HTTPX adapter, environment configuration and local session storage.
+- migrations/: Alembic environment and ordered schema revisions.
+- scripts/: trusted local operator utilities and populated-legacy migration verification.
+- tests/: backend, API, CLI, security and client-contract tests.
+- docs/: this manual and database operations documentation.
+- challenges I faced and how I solved them/: historical engineering challenge and resolution notes. Treat them as project history and verify current source before relying on an old workaround.\n- challenges I faced and how I solved them/: historical engineering challenge and resolution notes. Treat them as project history and verify current source before relying on an old workaround.
+- File and Folder structure/: text notes accompanying architecture diagrams.
+- Diagram images/: architecture images; image refresh is maintained separately.
+- screenshots/: captured application/CLI examples.
+
+See the repository-level directory tree and directory/file reference for exhaustive tracked paths.
+
+## 3. Architectural boundaries
+
+### Client
+
+Both CLI modes call NKChainClient in client/api_client.py. The adapter centralizes URL construction, bearer-token propagation, timeouts, JSON handling and translation of transport/API failures into APIError. This avoids implementing separate backend behavior for the dashboard and direct commands.
+
+The CLI may fetch permissions and hide unavailable operations. This is a usability feature only. A caller can bypass the CLI and invoke HTTP endpoints directly, so every protected API route enforces authorization independently.
+
+### API
+
+Routers handle HTTP-specific work: parsing validated schemas, resolving the authenticated principal, checking ownership, mapping domain/database failures to HTTP responses and deciding when to commit or roll back.
+
+The API is the transaction boundary. A transfer header and its ledger rows must either all commit or all roll back. A reversal and its audit event are also committed together.
+
+### Schemas
+
+Pydantic schemas define the external contract. They reject malformed values before business operations begin and prevent ORM internals—especially credential hashes—from becoming accidental API output.
+
+### Services
+
+Services contain reusable business rules independently of HTTP. They accept a database session and generally flush changes without committing. This allows an API operation to combine multiple service actions in one atomic transaction and lets tests exercise rules without reproducing HTTP behavior.
+
+### Models and database
+
+SQLAlchemy models describe persisted entities. PostgreSQL constraints provide a final layer of protection when application code is bypassed or concurrent requests race. Alembic owns schema evolution; application startup must not silently create or rewrite a live schema.
+
+## 4. Identity, sessions and permissions
+
+Registration creates an unverified customer identity. A verified administrator can list users, change verification state and provision passwords. Public registration does not grant administrator privileges.
+
+Passwords are stored as pwdlib password hashes; plaintext credentials are not persisted. Authentication returns a short-lived signed bearer token. The token includes a subject, role snapshot, unique token identifier (jti), issue/expiry times and the user's token version.
+
+For each authenticated request:
+1. The token signature and expiry are checked.
+2. The token jti is checked against server-side revoked tokens.
+3. The subject is resolved to the current user row.
+4. Token version is compared with the database value.
+5. Protected routes require a verified user; administrator routes additionally require role ADMIN.
+
+A role claim embedded in a JWT is not sufficient by itself to authorize a request. Current database state controls verification and role checks.
+
+### Token invalidation
+
+Password provisioning increments users.token_version. Tokens issued with the previous version become invalid on their next authenticated request. Logout inserts the token jti into revoked_tokens, so the session is rejected before natural expiry.
+
+### Permission groups
+
+The permissions endpoint returns the capabilities for the current principal. Unverified accounts receive profile access only. Verified customers receive account, transfer, balance, asset-read and transaction-read capabilities. Verified administrators additionally receive asset mutation, user administration, audit-read and reversal capabilities.
+
+Route dependencies are the final authority; a client-side permission list is never an access-control substitute.
+
+## 5. Accounts and assets
+
+NKChain distinguishes USER and SYSTEM accounts. USER accounts have a user_id and no system code. SYSTEM accounts have a reserved code and no customer owner. Database check constraints enforce this shape.
+
+Customer account ownership is derived from the authenticated user, not trusted from a client-supplied user_id. The EXTERNAL_FUNDING system account is initialized during application lifespan. Initialization checks for an existing account, rejects a conflicting account type, flushes new state and leaves commit ownership to the caller.
+
+Assets are stored in the Asset Registry. Each record has a normalized unique symbol, name, decimal precision and activation state. Precision is limited to 0–18 decimal places. New postings require an active asset. Historical balance reads may still resolve an inactive asset so deactivation does not hide financial history.
+
+Amounts use Python Decimal and PostgreSQL NUMERIC(38,18). Binary floating-point should not be used for financial amounts.
+
+## 6. Ledger accounting model
+
+A LedgerTransaction groups one financial event under a unique reference. Its LedgerEntry rows record the account, asset, debit and credit for each posting.
+
+NKChain's convention:
+
+    Balance(account, asset) = SUM(debits) - SUM(credits)
+    Debit increases the account balance.
+    Credit decreases the account balance.
+
+A transfer of 25 units produces two postings for the same asset:
+
+    Sender:   debit 0,  credit 25  -> balance decreases by 25
+    Receiver: debit 25, credit 0   -> balance increases by 25
+
+Total debit equals total credit. Balances and transaction equality are evaluated per asset; unlike assets must never be netted together.
+
+Database constraints ensure each entry has non-negative values and exactly one positive side. The ledger service validates transaction-level balance before the API commit boundary. A PostgreSQL append-only trigger rejects updates and deletes of ledger entries. This preserves historical evidence of what was posted.
+
+### Funding
+
+The ledger service supports funding through EXTERNAL_FUNDING: the customer receives a debit and the system account receives the matching credit. This is an internal ledger operation. The current public API does not expose a general-purpose funding endpoint; the repository includes a funding smoke-test script for development validation.
+
+## 7. Transfer execution, retries and concurrency
+
+A public transfer request includes sender account, receiver account, asset, amount and a caller-retained reference.
+
+The transfer service normalizes the business payload and computes a SHA-256 request fingerprint. A PostgreSQL transaction-scoped advisory lock serializes requests sharing the same reference before the existing transaction is checked. This prevents concurrent retries from both observing that no transaction exists.
+
+- First request: validate and post the transfer; persist its fingerprint.
+- Retry with the same reference and equivalent normalized payload: return the existing transaction.
+- Reuse with a different payload: reject it as an idempotency conflict.
+- Lost response/timeout: query or retry using the original reference and payload.
+
+The unique reference constraint remains a final safeguard.
+
+The ledger service locks sender and receiver rows in ascending account-ID order before reading the sender's balance. A consistent lock order reduces deadlock risk when overlapping transfers touch the same accounts. The balance check occurs after acquiring locks so a concurrent committed transfer is reflected.
+
+The service flushes the transaction and entries but does not commit. The API commits the complete operation or rolls it back. This prevents a transaction header without postings or postings without a header.
+
+## 8. Transaction reversals
+
+A reversal is a new compensating transaction. It does not edit or delete the original entries.
+
+The reversal service validates the reversal reference, locks the original transaction, checks for an existing reversal, requires a completed original transaction, locks affected accounts in deterministic order, checks customer balances and creates new entries by swapping each original debit and credit. It then validates double-entry equality.
+
+A unique constraint on reversal_of_id permits at most one reversal per original transaction. An exact retry with the same reversal reference returns the existing reversal; a different reference is rejected. The API records TRANSACTION_REVERSED in the audit log in the same commit as the reversal postings.
+
+## 9. Administrative audit trail
+
+Administrative actions are recorded in audit_logs, separate from financial ledger entries. Audit rows identify actor, action, target and structured details. This separation matters: an audit event explains who changed platform state, while ledger entries explain financial movement.
+
+Audited workflows include asset registration/activation/deactivation, user verification changes, password provisioning and transaction reversal. Audit-log retrieval is restricted to verified administrators and uses a bounded result limit.
+
+## 10. HTTP API overview
+
+The OpenAPI document is available at /docs when the backend is running.
+
+| Route | Purpose | Access |
+|---|---|---|
+| GET /health | Health response | Public |
+| POST /auth/register, POST /auth/login | Register and authenticate | Public |
+| GET /auth/me, GET /auth/permissions | Current identity and permissions | Authenticated |
+| POST /auth/logout | Revoke current bearer token | Authenticated |
+| GET/POST /users/ | List users / create user | List admin; create public |
+| PATCH /users/{id}/verification | Change verification | Verified admin |
+| PATCH /users/{id}/password | Provision credentials | Verified admin |
+| GET/POST /accounts/ | List/create caller's accounts | Verified user |
+| GET /accounts/{id} | Read owned account | Verified owner |
+| GET /accounts/user/{id} | List caller's accounts by user ID | Verified owner |
+| GET /accounts/{id}/balances | Ledger-derived balances | Verified owner |
+| GET/POST /assets/, GET /assets/{symbol} | Discover/register assets | Read public; write admin |
+| PATCH /assets/{symbol}/status | Change activation | Verified admin |
+| PATCH /assets/{symbol}/activate or deactivate | Explicit activation operations | Verified admin |
+| GET/POST /transfers/ | List/create transfers | Verified user |
+| GET /transfers/{reference} | Participant-visible transaction postings | Verified participant |
+| POST /transfers/{id}/reverse | Compensating reversal | Verified admin |
+| GET /admin/audit-logs | Read audit trail | Verified admin |
+
+Transaction inspection is participant-scoped. Internal system-account identifiers are not exposed in the posting response.
+
+## 11. Hybrid CLI
+
+The interactive dashboard supports guest registration/sign-in, pending verification, verified customer actions and administrator workflows. Direct Typer commands support automation. Both use the same HTTP adapter.
+
+The CLI checks permissions before selected operations to provide early feedback. The API repeats authorization checks and is always authoritative. Transfer commands require a reference and confirmation unless the operator explicitly supplies --yes. JSON output is available with --output json.
+
+Interactive sessions store bearer tokens through keyring. NKCHAIN_ACCESS_TOKEN supports headless automation. Treat injected tokens as secrets; never put them in command history or logs.
+
+## 12. Database setup and migrations
+
+Configure DATABASE_URL and TEST_DATABASE_URL separately. Run Alembic migrations explicitly:
+
+    alembic upgrade head
+
+Current migration chain:
+- 20261227_0001_schema_compat_and_integrity: creates missing schema objects, adds compatibility fields and installs the append-only ledger trigger.
+- 20261227_0002_admin_audit_and_sessions: adds audit-log and revoked-token structures and indexes.
+- 20261227_0003_legacy_admin_role_compat: maps legacy administrator flags to the role model without silently granting verification or credentials.
+- 20261228_0004_user_token_version: adds per-user session invalidation state.
+
+The initial revision supports a fresh schema and selected existing-schema alignment; it is not a guarantee that every historical database layout can be migrated automatically. Read the database migration runbook before upgrading an existing deployment.
+
+### Legacy migration verification
+
+scripts/test_legacy_migration.py creates a representative legacy schema, seeds user/account/asset/transaction/entry records, runs Alembic and checks that IDs, references, financial values and append-only protection survive. It requires LEGACY_TEST_DATABASE_URL to point to a dedicated empty database whose name ends in nkchain_legacy_test. Never point it at a valuable database.
+
+## 13. Local development and testing
+
+1. Create and activate a virtual environment.
+2. Install requirements.txt and the editable project.
+3. Configure private environment values in .env.
+4. Create application and test databases separately.
+5. Run alembic upgrade head against the intended application database.
+6. Start the API with uvicorn app.main:app --reload.
+7. Run python -m client.main or nkchain --help.
+8. Run python -m pytest -v with TEST_DATABASE_URL set to the dedicated test database.
+
+The test connection module checks the expected test database name and compares it with the application URL. Fixtures create and drop test tables; never point the test URL at a database containing valuable records.
+
+## 14. Operator utilities
+
+- python -m scripts.provision_admin: interactively create or elevate a verified administrator using trusted local database access. It hashes the password and increments token_version.
+- python -m scripts.set_user_password: set credentials for an existing user without changing role or verification. It also increments token_version.
+- python funding_smoke_test.py: development smoke test for the internal funding workflow; review the script and environment before running.
+
+These are privileged operator actions. Run them only in the intended environment with protected database and signing-secret configuration.
+
+## 15. Operational safety
+
+Before a schema change:
+- Confirm environment, database identity and application release.
+- Back up the database and validate the backup archive.
+- Rehearse the exact migration on a restored copy.
+- Stop or pause write-capable processes during the maintenance window.
+- Apply Alembic revisions and verify the expected head.
+- Validate data preservation, sampled balances, transaction balancing, authentication, audit records and append-only trigger behavior.
+- Restore write traffic only after checks pass.
+
+Do not use an Alembic downgrade as an automatic rollback. Some downgrade functions intentionally retain security data, and removing the append-only trigger weakens a financial control. Review the migration runbook and prefer a validated forward fix where appropriate.
+
+## 16. Scope and limitations
+
+NKChain currently demonstrates an internal, database-backed ledger and settlement workflow. The repository does not establish public blockchain broadcasting, private-key custody, chain finality monitoring, custody-provider integration or a production external funding rail. Do not describe those capabilities as implemented unless the repository is extended and verified.
+
+The health endpoint is a simple application response; it is not a complete dependency/readiness check for PostgreSQL or external systems.
+
+## 17. Further references
+
+- ../README.md
+- database-migration-runbook.md
+- ../Invariants.txt
+- ../NKChain Directory and File Reference.txt
+- ../NKChain_Directory_Structure.txt

@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: System-account initialization tests.
+# Why this file matters: ensures startup can safely reuse the reserved account and does not commit outside its caller's transaction.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 from app.models import Account
 from app.database.initialization import initialize_system_accounts
 

@@ -1,67 +1,76 @@
-This is the most important diagram for explaining the backend engineering decisions.
+BACKEND ARCHITECTURE — INTERNAL LAYERS
 
-It explains separation of concerns and why API, schemas, services, models and database infrastructure are separate.
-                          
-                          BACKEND
-                           app/
-                            │
-          ┌─────────────────┼──────────────────┐
-          │                 │                  │
-          ▼                 ▼                  ▼
-       api/              schemas/           main.py
-          │                 │                  │
-          │                 │                  │
-          │          Request/response          │
-          │             validation             │
-          │                                    │
-          ▼                                    │
-     API ROUTERS                               │
-          │                                    │
-          │ Calls services                     │
-          ▼                                    │
-      services/                                │
-          │                                    │
-          ├── user_service.py                  │
-          │                                    │
-          ├── account_service.py               │
-          │                                    │
-          ├── asset_service.py                 │
-          │                                    │
-          ├── transfer_service.py              │
-          │                                    │
-          └── ledger_service.py                │
-          │                                    │
-          │ Business rules and financial logic│
-          ▼                                    │
-       models/                                 │
-          │                                    │
-          ├── user.py                          │
-          ├── account.py                       │
-          ├── asset.py                         │
-          │                                    │
-          └── ledger/                          │
-              ├── entry.py                     │
-              └── transaction.py               │
-          │                                    │
-          ▼                                    │
-       database/ ◄─────────────────────────────┘
-          │
-          ├── connection.py
-          ├── test_connection.py
-          └── initialization.py
-          │
-          ▼
-      PostgreSQL
+This text accompanies the backend-layer diagram and explains current responsibilities and why the boundaries exist.
 
-Responsibilities of each Layer:
+Current request flow
+--------------------
 
-| Layer       | Main responsibility                                           |
-|-------------|---------------------------------------------------------------|
-| `api/`      | Receives HTTP requests and coordinates operations.            |
-| `schemas/`  | Validates incoming data and structures outgoing responses.    |
-| `services/` | Enforces business rules and coordinates financial operations. |
-| `models/`   | Defines the database entities and relationships.              |
-| `database/` | Manages connections, sessions and system initialization.      |
-| `main.py`   | Configures the FastAPI application and registers routers.     |
+HTTP request
+    |
+    v
+app/api/                 HTTP routing, authentication dependencies,
+    |                    ownership checks, status mapping and commit/rollback
+    v
+app/schemas/             Pydantic request/response contracts
+    |
+    v
+app/services/            Reusable business rules and orchestration
+    |
+    +--> app/models/      SQLAlchemy entities and persistence constraints
+    |
+    +--> app/database/   Session and connection infrastructure
+    |
+    v
+PostgreSQL
 
-The key design principle is separation of concerns: the API handles HTTP, while the service layer handles business logic.
+app/main.py composes FastAPI, registers routers and performs explicit lifespan
+initialization. It does not perform schema upgrades.
+
+Layer responsibilities and rationale
+------------------------------------
+
+api/
+    Receives HTTP requests, resolves the authenticated principal, applies
+    ownership/role dependencies, invokes services and maps failures to HTTP
+    responses. The API owns the request transaction boundary so a transfer,
+    its ledger rows and its audit event can commit or roll back together.
+
+schemas/
+    Defines the external data contract. Validation belongs at the boundary
+    so malformed or over-precise values do not reach financial operations.
+    Response schemas prevent internal ORM fields such as password hashes
+    from leaking into API output.
+
+services/
+    Contains business rules independently of HTTP. The same rule can be
+    reused by API entry points and tested without HTTP behavior. Services
+    flush but do not commit: the caller may combine several operations in
+    one atomic transaction.
+
+models/
+    Describes persisted users, accounts, assets, audit records, revoked
+    sessions, ledger transactions and ledger entries. Database constraints
+    defend critical invariants even when application validation is bypassed.
+
+database/
+    Centralizes engine/session configuration, a deliberately separate test
+    engine, and initialization of EXTERNAL_FUNDING. Sessions are scoped to
+    a request/test; transaction ownership stays with the orchestrator.
+
+core/security.py
+    Centralizes password hashing, token lifecycle, current-user resolution,
+    verification checks and administrator checks. The database—not a role
+    claim copied into a JWT—is authoritative for current authorization.
+
+Why the separation matters
+--------------------------
+- HTTP changes do not require duplicating financial rules.
+- Business rules can be tested without an HTTP request.
+- Persistence constraints provide defense in depth.
+- Commit/rollback ownership is explicit and financial writes remain atomic.
+- The terminal client cannot bypass the API by importing service functions.
+- Security checks remain on the backend even if a CLI command is bypassed.
+
+Refresh the diagram image separately to show core/security.py, all current
+routers, schemas, services, models, Alembic migrations and the API-owned
+transaction boundary.

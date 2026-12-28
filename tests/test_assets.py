@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Asset Registry behavior tests.
+# Why this file matters: protects symbol normalization, precision, activation and historical lookup rules.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 
 """
 Tests for NKChain's Asset Registry.

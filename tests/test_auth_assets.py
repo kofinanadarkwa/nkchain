@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Authentication and asset-access integration tests.
+# Why this file matters: verifies the interaction between identity state, permissions and asset endpoints rather than only testing isolated helpers.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 """Authentication and Asset Registry authorization integration tests."""
 from app.core.security import get_current_user
 from app.main import app

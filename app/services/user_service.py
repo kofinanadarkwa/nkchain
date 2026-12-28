@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: User creation and retrieval business operations.
+# Why this file matters: separates identity workflows from HTTP routing so they can be reused and tested independently.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 """User business operations; persistence transaction boundaries remain with callers."""
 
 from sqlalchemy.orm import Session

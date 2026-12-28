@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Asset Registry business rules and amount validation.
+# Why this file matters: one normalization/precision policy is shared by posting paths; inactive assets remain resolvable for historical queries.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 """
 Business rules for NKChain's database-backed Asset Registry.
 

@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Hybrid CLI authentication and administrator workflow tests.
+# Why this file matters: verifies role-aware menus, credential/session behavior and privileged operations while the backend remains authoritative.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 """Regression tests for hybrid-client authentication and admin capabilities."""
 from app.core.security import get_current_user, hash_password
 from app.main import app

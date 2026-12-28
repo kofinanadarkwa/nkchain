@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: User lifecycle and management regression tests.
+# Why this file matters: protects identity creation and administrative state changes from regressions.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 
 """
 End-to-end tests for the user API.

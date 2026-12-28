@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Populated legacy-schema migration verification harness.
+# Why this file matters: tests preservation of IDs and ledger records through Alembic using a deliberately isolated destructive test database.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 """Upgrade a populated pre-hardening NKChain schema and verify data preservation."""
 
 from __future__ import annotations

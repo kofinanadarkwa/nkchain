@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Audit-log and revoked-token schema migration.
+# Why this file matters: separates privileged event history and token revocation from the financial ledger, retaining security data on downgrade.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 """Add administrative audit records and server-side token revocation.
 
 Revision ID: 20261227_0002

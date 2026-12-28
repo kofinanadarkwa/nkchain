@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Transfer request identity and idempotency orchestration.
+# Why this file matters: request fingerprints and transaction-scoped advisory locks make retries safe when clients lose responses or requests race.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 """
 Coordinates transfer requests and retry safety.
 

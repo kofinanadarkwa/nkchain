@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Authentication, token lifecycle and authorization dependencies.
+# Why this file matters: database-backed user state, revocation and token versions prevent stale JWT claims from becoming permanent authority.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 """Authentication and authorization dependencies for NKChain.
 
 The database remains authoritative for roles and verification. JWT claims

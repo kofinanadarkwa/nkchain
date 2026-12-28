@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Administrative audit-event persistence model.
+# Why this file matters: privileged state changes need attributable history separate from financial ledger postings.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 """Audit trail for privileged operations; financial postings remain in the ledger.
 
 Audit records explain administrative state changes without modifying the

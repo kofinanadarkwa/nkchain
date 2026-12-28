@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Registered asset metadata persistence model.
+# Why this file matters: a database-backed registry avoids hardcoded asset lists and retains precision and activation metadata for historical records.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 
 """
 This module defines the Asset model.
