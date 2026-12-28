@@ -178,6 +178,11 @@ def reverse_transaction(
     """
     Post a compensating transaction without changing historical entries.
 
+    The original transaction row is locked before checking for an existing
+    reversal. PostgreSQL therefore serializes competing requests for the
+    same original transaction. A database unique constraint on
+    reversal_of_id is the final safeguard against duplicate reversals.
+
     Customer accounts that would be credited by the reversal must still
     hold the amount being removed. This prevents a reversal from silently
     creating a negative customer balance.
