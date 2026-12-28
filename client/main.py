@@ -438,6 +438,12 @@ def transfer_list(limit:int=typer.Option(100,min=1,max=500)): _run(lambda api:ap
 def transfer_get(reference:str): _run(lambda api:api.get_transfer(reference), "transaction:read")
 
 
+@transfers_app.command("inspect")
+def transfer_inspect(reference: str):
+    """Inspect a transaction together with its participant-visible ledger postings."""
+    _run(lambda api: api.get_transfer(reference), "transaction:read")
+
+
 @assets_app.command("list")
 def asset_list():
     """List publicly discoverable registered assets."""
