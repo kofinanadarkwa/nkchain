@@ -5,6 +5,7 @@ Revises: 20261227_0003
 """
 from alembic import op
 import sqlalchemy as sa
+from sqlalchemy import inspect
 
 revision = "20261228_0004"
 down_revision = "20261227_0003"
@@ -13,13 +14,18 @@ depends_on = None
 
 
 def upgrade():
-    # Existing users start at version zero; legacy tokens without the claim
-    # remain valid until their normal expiry unless the account is reset.
-    op.add_column(
-        "users",
-        sa.Column("token_version", sa.Integer(), server_default="0", nullable=False),
-    )
+    # Revision 0001 uses current model metadata to create missing tables on a
+    # fresh install. In that path token_version already exists; older existing
+    # installations may still need the column added here.
+    columns = {column["name"] for column in inspect(op.get_bind()).get_columns("users")}
+    if "token_version" not in columns:
+        op.add_column(
+            "users",
+            sa.Column("token_version", sa.Integer(), server_default="0", nullable=False),
+        )
 
 
 def downgrade():
-    op.drop_column("users", "token_version")
+    # Removing this field would disable account-wide session invalidation.
+    # Keep it during downgrade rather than silently weakening authentication.
+    pass
