@@ -98,6 +98,7 @@ class NKChainClient:
         return self.request("GET", "/transfers/", params={"limit": limit})
 
     def get_transfer(self, reference: str):
+        """Retrieve a participant-visible transaction and its exact ledger postings."""
         return self.request("GET", f"/transfers/{reference}")
 
     def list_assets(self):
