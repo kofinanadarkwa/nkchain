@@ -9,6 +9,7 @@ from app.models.ledger.entry import LedgerEntry
 from app.models.ledger.transaction import LedgerTransaction
 from app.models.asset import Asset
 from app.models.user import User
+from app.models.audit import AuditLog
 from app.schemas.transfer import TransferCreate, TransferResponse, ReversalCreate
 from app.services.transfer_service import transfer_funds
 from app.services.ledger_service import reverse_transaction
@@ -107,10 +108,36 @@ def get_transfer(reference: str, db: Session = Depends(get_db),
 @router.post("/{transaction_id}/reverse", response_model=TransferResponse)
 def reverse_transfer_endpoint(transaction_id: int, payload: ReversalCreate,
                               db: Session = Depends(get_db),
-                              _: User = Depends(require_verified_admin)):
+                              admin: User = Depends(require_verified_admin)):
     try:
         transaction = reverse_transaction(db=db, transaction_id=transaction_id,
                                            reference=payload.reference)
+
+        # The ledger reversal and its audit event share one commit. Querying
+        # after reverse_transaction() is safe because that service locks the
+        # original transaction before returning an existing or new reversal.
+        prior_audit = (
+            db.query(AuditLog)
+            .filter(
+                AuditLog.action == "TRANSACTION_REVERSED",
+                AuditLog.target_type == "TRANSACTION",
+                AuditLog.target_id == str(transaction_id),
+                AuditLog.details["reversal_transaction_id"].as_string() == str(transaction.id),
+            )
+            .first()
+        )
+        if prior_audit is None:
+            db.add(AuditLog(
+                actor_user_id=admin.id,
+                action="TRANSACTION_REVERSED",
+                target_type="TRANSACTION",
+                target_id=str(transaction_id),
+                details={
+                    "original_transaction_id": transaction_id,
+                    "reversal_transaction_id": transaction.id,
+                    "reference": transaction.reference,
+                },
+            ))
         db.commit()
         db.refresh(transaction)
         return TransferResponse(transaction_id=transaction.id, reference=transaction.reference,
