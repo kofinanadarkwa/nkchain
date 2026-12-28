@@ -240,3 +240,58 @@ def test_api_transfer_rejects_system_accounts(
     expected_status = 404 if sender_type == "SYSTEM" else 400
     assert response.status_code == expected_status
     assert response.json()["detail"] == expected_detail
+
+
+
+def test_transaction_inspection_returns_exact_postings_to_participants(client, db):
+    alice_account, bob_account = prepare_transfer_accounts(
+        db=db,
+        alice_username="inspection_alice",
+        bob_username="inspection_bob",
+    )
+
+    payload = {
+        "sender_account_id": alice_account.id,
+        "receiver_account_id": bob_account.id,
+        "asset": "USDT",
+        "amount": "12.345678",
+        "reference": "inspection-transfer-001",
+    }
+    created = client.post("/transfers/", json=payload)
+    assert created.status_code == 200
+
+    # The sender can inspect the transaction and see the exact debit/credit rows.
+    sender_view = client.get("/transfers/inspection-transfer-001")
+    assert sender_view.status_code == 200
+    sender_data = sender_view.json()
+    assert sender_data["reference"] == payload["reference"]
+    assert len(sender_data["entries"]) == 2
+
+    sender_posting, receiver_posting = sender_data["entries"]
+    assert sender_posting["account_id"] == alice_account.id
+    assert sender_posting["account_type"] == "USER"
+    assert sender_posting["asset"] == "USDT"
+    assert Decimal(sender_posting["debit"]) == Decimal("0")
+    assert Decimal(sender_posting["credit"]) == Decimal("12.345678")
+
+    assert receiver_posting["account_id"] == bob_account.id
+    assert receiver_posting["account_type"] == "USER"
+    assert receiver_posting["asset"] == "USDT"
+    assert Decimal(receiver_posting["debit"]) == Decimal("12.345678")
+    assert Decimal(receiver_posting["credit"]) == Decimal("0")
+
+    # The receiver is also a participant and can inspect the same postings.
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+        id=bob_account.user_id, role="CUSTOMER", is_verified=True
+    )
+    receiver_view = client.get("/transfers/inspection-transfer-001")
+    assert receiver_view.status_code == 200
+    assert receiver_view.json()["entries"] == sender_data["entries"]
+
+    # An unrelated identity must not learn that the reference or postings exist.
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+        id=99999, role="CUSTOMER", is_verified=True
+    )
+    unrelated_view = client.get("/transfers/inspection-transfer-001")
+    assert unrelated_view.status_code == 404
+    assert unrelated_view.json()["detail"] == "Transaction not found"
