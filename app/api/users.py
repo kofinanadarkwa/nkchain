@@ -65,6 +65,8 @@ def provision_user_password(user_id: int, payload: PasswordResetRequest,
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
     user.password_hash = hash_password(payload.password)
+    # Revoke all outstanding access tokens for this account in one operation.
+    user.token_version += 1
     db.add(AuditLog(actor_user_id=admin.id, action="USER_PASSWORD_PROVISIONED",
                     target_type="USER", target_id=str(user.id), details={}))
     db.commit()
