@@ -250,6 +250,16 @@ def test_transaction_inspection_returns_exact_postings_to_participants(client, d
         bob_username="inspection_bob",
     )
 
+    # The sender must have a ledger-backed balance before the transfer.
+    fund_account(
+        db=db,
+        account_id=alice_account.id,
+        asset="USDT",
+        amount=Decimal("20"),
+        reference="inspection-fund-alice",
+    )
+    db.commit()
+
     payload = {
         "sender_account_id": alice_account.id,
         "receiver_account_id": bob_account.id,
