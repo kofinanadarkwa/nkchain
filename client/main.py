@@ -67,8 +67,38 @@ def _run(action, permission: str | None = None):
 def _show(value, title="NKChain"):
     if OUTPUT_FORMAT == "json":
         console.print(json.dumps(value, default=str, indent=2), markup=False)
-    else:
-        console.print(Panel.fit(str(value), title=title, border_style="cyan"))
+        return
+
+    # Transaction inspection gets a readable posting table; all other
+    # responses retain the compact generic representation.
+    if isinstance(value, dict) and isinstance(value.get("entries"), list):
+        summary = {
+            key: value.get(key)
+            for key in ("id", "reference", "status", "created_at", "reversal_of_id")
+        }
+        console.print(Panel.fit(str(summary), title="Transaction", border_style="cyan"))
+
+        table = Table(title="Ledger postings", show_lines=True)
+        table.add_column("Entry ID", justify="right")
+        table.add_column("Account", justify="right")
+        table.add_column("Type")
+        table.add_column("Asset")
+        table.add_column("Debit", justify="right")
+        table.add_column("Credit", justify="right")
+        for entry in value["entries"]:
+            account_id = entry.get("account_id")
+            table.add_row(
+                str(entry["entry_id"]),
+                str(account_id) if account_id is not None else "System",
+                str(entry["account_type"]),
+                str(entry["asset"]),
+                str(entry["debit"]),
+                str(entry["credit"]),
+            )
+        console.print(table)
+        return
+
+    console.print(Panel.fit(str(value), title=title, border_style="cyan"))
 
 
 
@@ -248,7 +278,7 @@ def _dashboard():
                         [
                             ("1", "Initiate transfer"),
                             ("2", "Transaction history"),
-                            ("3", "Inspect transfer reference"),
+                            ("3", "Inspect transaction and ledger postings"),
                             ("0", "Back"),
                         ],
                     )
