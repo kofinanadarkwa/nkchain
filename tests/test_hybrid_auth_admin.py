@@ -84,3 +84,48 @@ def test_admin_password_provisioning_revokes_existing_sessions(client, db, auth_
     assert client.get("/auth/me", headers={
         "Authorization": f"Bearer {login.json()['access_token']}"
     }).status_code == 200
+
+
+
+def test_operator_admin_provisioning_invalidates_old_sessions(client, db):
+    """Elevating a customer must not silently elevate an already-issued JWT."""
+    from app.core.security import create_access_token
+    from scripts.provision_admin import provision_admin
+
+    user = make_user(db, "operator_promoted_customer", verified=False)
+    old_token = create_access_token(user)
+    old_headers = {"Authorization": f"Bearer {old_token}"}
+    app.dependency_overrides.pop(get_current_user, None)
+    assert client.get("/auth/me", headers=old_headers).status_code == 200
+
+    provision_admin(db, user.username, "new-admin-password-123")
+    db.commit()
+
+    assert client.get("/auth/me", headers=old_headers).status_code == 401
+    db.refresh(user)
+    assert user.role == "ADMIN"
+    assert user.is_verified is True
+    new_headers = {"Authorization": f"Bearer {create_access_token(user)}"}
+    current = client.get("/auth/me", headers=new_headers)
+    assert current.status_code == 200
+    assert current.json()["role"] == "ADMIN"
+
+
+def test_operator_password_reset_invalidates_old_sessions(client, db):
+    """The local password-reset utility must revoke sessions as well as API resets."""
+    from app.core.security import create_access_token
+    from scripts.set_user_password import set_user_password
+
+    user = make_user(db, "operator_password_reset")
+    old_token = create_access_token(user)
+    old_headers = {"Authorization": f"Bearer {old_token}"}
+    app.dependency_overrides.pop(get_current_user, None)
+    assert client.get("/auth/me", headers=old_headers).status_code == 200
+
+    set_user_password(db, user.username, "replacement-password-123")
+    db.commit()
+
+    assert client.get("/auth/me", headers=old_headers).status_code == 401
+    db.refresh(user)
+    new_headers = {"Authorization": f"Bearer {create_access_token(user)}"}
+    assert client.get("/auth/me", headers=new_headers).status_code == 200
