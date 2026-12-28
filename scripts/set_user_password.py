@@ -18,7 +18,7 @@ def set_user_password(db, username: str, password: str) -> User:
     if user is None:
         raise ValueError("User not found; this command does not create accounts.")
     user.password_hash = hash_password(password)
-    user.token_version += 1
+    user.token_version = (user.token_version or 0) + 1
     return user
 
 
