@@ -98,6 +98,9 @@ Validate at minimum:
 
 - Existing user IDs and usernames remain present.
 - Legacy administrator privileges are represented by role = ADMIN.
+- The legacy administrator is explicitly provisioned with a new password and
+  verified status using the trusted operator procedure below; do not assume
+  role mapping alone grants a usable administrator session.
 - Existing account IDs, ownership and system-account codes remain unchanged.
 - Existing asset symbols and precision settings remain unchanged.
 - Transaction references and statuses remain unchanged.
@@ -149,6 +152,8 @@ against production. Use read-only queries where possible. Verify:
 - Sampled account balances computed from ledger entries, not cached values.
 - Per-transaction/per-asset debit and credit totals.
 - Admin/customer role mapping and authentication behavior.
+- At least one intended legacy administrator has been provisioned, can log in,
+  and can access a protected administrative endpoint.
 - Token-version defaults and revoked-token persistence.
 - Audit logging for a controlled administrative operation, if applicable.
 - API health and a controlled low-risk read operation.
@@ -157,7 +162,38 @@ Only after validation succeeds should application processes be restarted and
 write traffic restored. Monitor database errors, authentication failures,
 transfer failures, latency and application logs after release.
 
-## 7. Recovery and incident handling
+## 7. Restore administrator access after legacy migration
+
+The compatibility migration maps legacy `is_admin = TRUE` to
+`role = ADMIN`, but deliberately does not mark those users verified or
+assign passwords. Treat role mapping and credential provisioning as separate
+operator-controlled steps.
+
+After the restored-copy rehearsal (and again after production migration):
+
+1. Identify the intended administrator account using the approved operator
+   identity-verification procedure.
+2. Configure `DATABASE_URL` and `JWT_SECRET_KEY` through the protected
+   operator environment. Never put credentials in command arguments or logs.
+3. Run the interactive provisioning utility from the application release:
+
+   ~~~bash
+   python -m scripts.provision_admin
+   ~~~
+
+4. Enter the existing administrator username and a new password when prompted.
+   The utility sets the account role to `ADMIN`, marks it verified, hashes the
+   password, and increments `token_version` to invalidate prior sessions.
+5. Log in through the normal authentication flow and verify access to a
+   protected administrative endpoint, such as the audit-log read endpoint.
+6. Record the operator, account identifier, timestamp and verification result
+   in the deployment record. Do not record the password or token.
+
+Do not promote an account solely because its legacy flag is set without
+confirming the account owner. Provision only the intended administrator
+identities and retain the normal approval controls.
+
+## 8. Recovery and incident handling
 
 If migration or post-migration validation fails:
 
@@ -184,7 +220,7 @@ later revisions deliberately retain audit/session security structures.
 Review every downgrade operation and its financial/security impact before any
 explicitly approved use.
 
-## 8. Completion record
+## 9. Completion record
 
 Record the environment and database identifier (never credentials), application
 release, Alembic revision before/after, backup timestamp and checksum, rehearsal
