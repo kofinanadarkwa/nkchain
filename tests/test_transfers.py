@@ -25,6 +25,7 @@ from app.database.initialization import initialize_system_accounts
 from app.database.test_connection import TestSessionLocal
 from app.services.asset_service import register_asset
 from app.services.ledger_service import fund_account, reverse_transaction
+from app.services.transfer_service import transfer_funds
 from app.services import ledger_service
 
 
@@ -453,3 +454,111 @@ def test_reversal_validation_failure_rolls_back_header_and_postings(
         .count()
         == original_entry_count
     )
+
+
+
+def test_concurrent_transfer_retries_with_same_reference_return_same_transaction(
+    client, db
+):
+    """Concurrent identical requests return one transaction, not a conflict."""
+    sender, receiver = prepare_transfer_accounts(
+        db=db,
+        alice_username="concurrent_transfer_sender",
+        bob_username="concurrent_transfer_receiver",
+    )
+    fund_account(
+        db=db,
+        account_id=sender.id,
+        asset="USDT",
+        amount=Decimal("100"),
+        reference="concurrent-transfer-funding",
+    )
+    db.commit()
+
+    barrier = Barrier(2)
+    reference = "concurrent-transfer-idempotency-key"
+
+    def submit_once():
+        with TestSessionLocal() as session:
+            barrier.wait(timeout=10)
+            transaction = transfer_funds(
+                db=session,
+                sender_account_id=sender.id,
+                receiver_account_id=receiver.id,
+                asset="USDT",
+                amount=Decimal("25.00"),
+                reference=reference,
+            )
+            session.commit()
+            return transaction.id
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        transaction_ids = list(executor.map(lambda _: submit_once(), range(2)))
+
+    assert transaction_ids[0] == transaction_ids[1]
+    assert (
+        db.query(LedgerTransaction)
+        .filter(LedgerTransaction.reference == reference)
+        .count()
+        == 1
+    )
+    assert ledger_service.get_account_balance(db, sender.id, "USDT") == Decimal("75")
+    assert ledger_service.get_account_balance(db, receiver.id, "USDT") == Decimal("25")
+
+
+def test_concurrent_transfer_reuse_with_different_payload_is_rejected(client, db):
+    """A shared key cannot authorize two different transfer payloads."""
+    sender, receiver = prepare_transfer_accounts(
+        db=db,
+        alice_username="concurrent_transfer_conflict_sender",
+        bob_username="concurrent_transfer_conflict_receiver",
+    )
+    fund_account(
+        db=db,
+        account_id=sender.id,
+        asset="USDT",
+        amount=Decimal("100"),
+        reference="concurrent-transfer-conflict-funding",
+    )
+    db.commit()
+
+    barrier = Barrier(2)
+    reference = "concurrent-transfer-conflict-key"
+    amounts = [Decimal("20"), Decimal("30")]
+
+    def submit_once(amount):
+        with TestSessionLocal() as session:
+            barrier.wait(timeout=10)
+            try:
+                transaction = transfer_funds(
+                    db=session,
+                    sender_account_id=sender.id,
+                    receiver_account_id=receiver.id,
+                    asset="USDT",
+                    amount=amount,
+                    reference=reference,
+                )
+                session.commit()
+                return ("success", transaction.id)
+            except ValueError as exc:
+                session.rollback()
+                assert "Idempotency reference" in str(exc)
+                return ("conflict", None)
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        outcomes = list(executor.map(submit_once, amounts))
+
+    assert sum(outcome[0] == "success" for outcome in outcomes) == 1
+    assert sum(outcome[0] == "conflict" for outcome in outcomes) == 1
+    assert (
+        db.query(LedgerTransaction)
+        .filter(LedgerTransaction.reference == reference)
+        .count()
+        == 1
+    )
+    assert ledger_service.get_account_balance(db, sender.id, "USDT") in {
+        Decimal("80"), Decimal("70")
+    }
+    assert ledger_service.get_account_balance(db, receiver.id, "USDT") in {
+        Decimal("20"), Decimal("30")
+    }
