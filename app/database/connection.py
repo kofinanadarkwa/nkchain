@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Application PostgreSQL engine and request-scoped sessions.
+# Why this file matters: centralizes connection configuration and leaves commit/rollback decisions to the API orchestrator.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 
 """
 This module configures NKChain's database connectivity.

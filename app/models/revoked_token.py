@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Server-side revoked JWT identifier model.
+# Why this file matters: persists logout state so a bearer token can be rejected before its expiry.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 """Revoked bearer-token identifiers retained until their expiry."""
 from datetime import datetime
 from sqlalchemy import DateTime, String

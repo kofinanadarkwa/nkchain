@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Customer account business operations.
+# Why this file matters: account creation and lookup are reusable outside route handlers, and the service does not own commit/rollback.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 
 """
 This module contains the business logic for NKChain accounts.

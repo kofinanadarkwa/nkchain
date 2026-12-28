@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Legacy administrator-role compatibility migration.
+# Why this file matters: maps old privilege state into the current role model without silently asserting verification or provisioning credentials.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 """Preserve administrator privileges from the earlier is_admin schema.
 
 Revision ID: 20261227_0003

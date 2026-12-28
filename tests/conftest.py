@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Shared database, API-client and authentication test fixtures.
+# Why this file matters: centralizes setup/teardown and dependency overrides while directing destructive schema lifecycle to the dedicated test database.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 """Shared PostgreSQL test fixtures with isolated schema lifecycle."""
 import pytest
 from types import SimpleNamespace

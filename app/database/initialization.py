@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Idempotent initialization of the EXTERNAL_FUNDING system account.
+# Why this file matters: a stable internal counterparty is required by funding; flush-only behavior preserves caller-owned atomicity.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 
 """
 This module initializes NKChain's mandatory system accounts.

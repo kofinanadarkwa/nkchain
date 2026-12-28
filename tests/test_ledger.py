@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Ledger accounting and balance regression tests.
+# Why this file matters: protects debit/credit semantics, balance derivation, precision and other financial invariants at the core domain boundary.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 
 """
 Tests for NKChain's double-entry ledger.

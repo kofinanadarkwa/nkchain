@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: FastAPI application composition and lifespan initialization.
+# Why this file matters: centralizes router wiring and startup setup while keeping schema evolution in Alembic rather than implicit startup.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 """FastAPI application composition and lifecycle management."""
 from contextlib import asynccontextmanager
 from fastapi import FastAPI

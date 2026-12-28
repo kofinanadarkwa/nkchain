@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Customer account and balance HTTP endpoints.
+# Why this file matters: ownership is derived from the authenticated principal, and the router owns the commit boundary for account creation.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 """Customer account endpoints; identity and ownership are enforced server-side."""
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.exc import IntegrityError

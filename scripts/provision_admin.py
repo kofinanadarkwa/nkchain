@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Trusted local administrator provisioning utility.
+# Why this file matters: privilege elevation is intentionally kept outside public self-service endpoints and invalidates previously issued sessions.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 """Provision a verified administrator through an interactive local operator session.
 
 This is deliberately not an unauthenticated HTTP endpoint: elevating privilege

@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: User identity and authorization-state model.
+# Why this file matters: credentials, role, verification and token version belong to identity state rather than account balances or ledger records.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 """Customer identity and authorization attributes, separate from ledger balances."""
 
 from datetime import datetime, timezone

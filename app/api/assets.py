@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Asset discovery and administrator registry endpoints.
+# Why this file matters: public reads are separated from privileged mutations, and mutations commit with their audit events.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 """Public asset discovery and verified-administrator registry mutations."""
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.exc import IntegrityError

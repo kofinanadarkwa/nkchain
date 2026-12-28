@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Hybrid Rich dashboard and Typer command-line interface.
+# Why this file matters: one HTTP-only client supports human navigation and scripts; local permission checks improve feedback but never replace backend authorization.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 """NKChain hybrid terminal: interactive dashboard plus direct Typer commands.
 
 Both interfaces use the same HTTPX adapter. The client is not an authorization

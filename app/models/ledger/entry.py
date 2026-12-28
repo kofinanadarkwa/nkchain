@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Individual debit/credit ledger posting model.
+# Why this file matters: postings are the balance source of truth; row constraints and append-only protection preserve accounting evidence.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 
 """
 This module defines individual debit and credit entries in NKChain's ledger.

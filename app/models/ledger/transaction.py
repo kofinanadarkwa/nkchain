@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Financial transaction header and lifecycle model.
+# Why this file matters: a unique reference, request fingerprint and reversal link provide durable operation identity, retry safety and correction lineage.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 """
 This module defines NKChain's LedgerTransaction model.
 

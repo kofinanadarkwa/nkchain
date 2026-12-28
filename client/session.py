@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Local bearer-token storage and headless token loading.
+# Why this file matters: interactive credentials use the OS keyring rather than plaintext files, while environment injection supports non-interactive automation.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 """Local CLI token storage backed by the OS credential manager.
 
 Headless environments can inject NKCHAIN_ACCESS_TOKEN. Interactive use stores

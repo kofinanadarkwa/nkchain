@@ -1,70 +1,134 @@
-NKChain/
+CURRENT NKCHAIN REPOSITORY STRUCTURE
+
+This is the textual directory reference for the current tracked repository.
+Local-only artifacts such as .venv/, .env, __pycache__/ and .pytest_cache/
+are not committed and are intentionally excluded.
+
+nkchain/
+├── .env.example
+├── .gitignore
+├── alembic.ini
+├── pyproject.toml
+├── requirements.txt
+├── README.md
+├── Invariants.txt
+├── How I built this project.txt
+├── NKChain Directory and File Reference.txt
+├── NKChain_Directory_Structure.txt
+├── funding_smoke_test.py
+├── .github/workflows/nkchain-tests.yml
 │
-├── .venv/                         # Python virtual environment (local only)
+├── Diagram images/
+│   ├── NKChain Cryptocurrency Ledger and Settlement Backend.jpeg
+│   ├── NKChain Financial Transfer Processing and Settlement Flow.jpeg
+│   └── NKChain Software Project Directory Architecture.jpeg
 │
-├── app/                           # BACKEND
-│   │
+├── File and Folder structure/
+│   ├── Backend architecture – internal layers.txt
+│   ├── Complete NKChain directory and file structure.txt
+│   ├── Double-entry ledger architecture.txt
+│   ├── Overall NKChain system architecture.txt
+│   └── Test environment architecture.txt
+│
+├── app/
 │   ├── __init__.py
-│   ├── main.py                    # FastAPI application entry point
-│   ├── assets.py                  # Asset-related application module
-│   │
-│   ├── api/                       # HTTP endpoints and request coordination
+│   ├── main.py
+│   ├── api/
 │   │   ├── __init__.py
-│   │   ├── users.py
 │   │   ├── accounts.py
-│   │   └── transfers.py
-│   │
-│   ├── database/                  # Database infrastructure
+│   │   ├── admin.py
+│   │   ├── assets.py
+│   │   ├── auth.py
+│   │   ├── transfers.py
+│   │   └── users.py
+│   ├── core/
 │   │   ├── __init__.py
-│   │   ├── connection.py          # Application database engine and sessions
-│   │   ├── test_connection.py     # Test database engine and sessions
-│   │   └── initialization.py      # System account initialization
-│   │
-│   ├── models/                    # SQLAlchemy database models
+│   │   └── security.py
+│   ├── database/
 │   │   ├── __init__.py
-│   │   ├── user.py
+│   │   ├── connection.py
+│   │   ├── initialization.py
+│   │   └── test_connection.py
+│   ├── models/
+│   │   ├── __init__.py
 │   │   ├── account.py
 │   │   ├── asset.py
+│   │   ├── audit.py
+│   │   ├── revoked_token.py
+│   │   ├── user.py
 │   │   └── ledger/
 │   │       ├── __init__.py
 │   │       ├── entry.py
 │   │       └── transaction.py
-│   │
-│   ├── schemas/                   # Pydantic validation and serialization
+│   ├── schemas/
 │   │   ├── __init__.py
-│   │   ├── user.py
 │   │   ├── account.py
-│   │   └── transfer.py
-│   │    
-│   │
-│   └── services/                  # Business logic and financial rules
+│   │   ├── asset.py
+│   │   ├── transfer.py
+│   │   └── user.py
+│   └── services/
 │       ├── __init__.py
-│       ├── user_service.py
 │       ├── account_service.py
 │       ├── asset_service.py
+│       ├── ledger_service.py
 │       ├── transfer_service.py
-│       └── ledger_service.py
+│       └── user_service.py
 │
-├── client/                        # CLIENT ENVIRONMENT
+├── client/
 │   ├── __init__.py
-│   ├── main.py                    # Terminal application and menu
-│   ├── api_client.py              # HTTP communication with backend
-│   ├── config.py                  # Client configuration
-│   └── display.py                 # Rich terminal output and prompts
+│   ├── api_client.py
+│   ├── config.py
+│   ├── main.py
+│   └── session.py
 │
-├── tests/                         # TEST ENVIRONMENT
-│   ├── conftest.py                # Shared pytest fixtures
-│   ├── test_accounts.py
-│   ├── test_assets.py
-│   ├── test_initialization.py
-│   ├── test_ledger.py
-│   ├── test_transfers.py
-│   └── test_users.py
+├── docs/
+│   ├── README.md
+│   ├── NKCHAIN_MANUAL.md
+│   ├── database-migration-runbook.md
+│   └── database-setup.txt
 │
-├── .env                           # Environment variables and configuration
-├── .gitignore                     # Git exclusions
-├── requirements.txt               # Python dependencies
-└── README.md                      # Project documentation
+├── migrations/
+│   ├── env.py
+│   └── versions/
+│       ├── 20261227_0001_schema_compat_and_integrity.py
+│       ├── 20261227_0002_admin_audit_and_sessions.py
+│       ├── 20261227_0003_legacy_admin_role_compat.py
+│       └── 20261228_0004_user_token_version.py
+│
+├── scripts/
+│   ├── provision_admin.py
+│   ├── set_user_password.py
+│   └── test_legacy_migration.py
+│
+├── screenshots/
+│   ├── Screenshot 2026-09-21 132914.png
+│   ├── Screenshot 2026-09-25 135401.png
+│   ├── Screenshot 2026-12-02 221037.png
+│   ├── Screenshot 2026-12-02 221901.png
+│   ├── Screenshot 2026-12-04 092456.png
+│   ├── Screenshot 2026-12-08 082810.png
+│   ├── Screenshot 2026-12-08 104638.png
+│   ├── Screenshot 2026-12-08 143357.png
+│   ├── Screenshot 2026-12-08 203725.png
+│   └── Screenshot 2026-12-08 204308.png
+│
+└── tests/
+    ├── conftest.py
+    ├── test_accounts.py
+    ├── test_api_client_contract.py
+    ├── test_assets.py
+    ├── test_auth_assets.py
+    ├── test_cli.py
+    ├── test_hybrid_auth_admin.py
+    ├── test_initialization.py
+    ├── test_ledger.py
+    ├── test_transfers.py
+    └── test_users.py
 
-
-
+Notes
+-----
+- app/ is the authoritative backend package.
+- client/ is an HTTP-only consumer of the backend.
+- migrations/ owns schema evolution; startup does not create schema.
+- tests/ uses a dedicated PostgreSQL database.
+- Diagram images/ and screenshots/ are retained as visual references.

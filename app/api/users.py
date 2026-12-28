@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: User creation and administrator user-management endpoints.
+# Why this file matters: verification and password changes are privileged state transitions recorded in the audit trail.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 """Public registration and verified-administrator user management."""
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field

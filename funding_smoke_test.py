@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Development smoke test for the internal funding service.
+# Why this file matters: exercises a controlled ledger workflow without implying funding is a public API or external payment rail.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 """
 Development-only smoke test for NKChain's ledger funding service.
 

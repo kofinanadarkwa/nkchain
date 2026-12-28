@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Transfer, reversal and response contracts.
+# Why this file matters: positive Decimal amounts and caller-retained references are validated before financial services execute.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 """
 Pydantic schemas for transfer requests and responses.
 

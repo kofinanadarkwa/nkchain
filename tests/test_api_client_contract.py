@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: HTTPX client contract tests.
+# Why this file matters: locks down HTTP methods, paths, payloads, query parameters, authentication propagation and error handling independently of CLI presentation.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 """HTTP contract tests for every public NKChainClient operation.
 
 MockTransport keeps these tests independent of a running API/database while

@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Account request and response contracts.
+# Why this file matters: client-supplied ownership is compatibility input only; authenticated identity remains authoritative.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 """Account API contracts. Ownership is always derived from the bearer identity."""
 from pydantic import BaseModel, ConfigDict, Field
 

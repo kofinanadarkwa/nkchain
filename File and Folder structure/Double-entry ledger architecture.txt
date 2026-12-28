@@ -1,102 +1,66 @@
-This diagram explains NKChain's central financial mechanism.
+DOUBLE-ENTRY LEDGER ARCHITECTURE
 
-A user account does not store a mutable balance. Instead, the balance is calculated from its ledger entries for a particular asset.
+This note accompanies the ledger diagram and documents the current posting model.
 
+Core model
+----------
+LedgerTransaction groups one financial event under a unique reference.
+request_hash binds a transfer idempotency reference to its normalized payload.
+reversal_of_id links a compensating transaction to its original.
 
-                 FINANCIAL OPERATION
-                         │
-                         ▼
-                transfer_service.py
-                         │
-                         ▼
-                 ledger_service.py
-                         │
-                         │
-             ┌───────────┴─────────┐
-             │                     │
-             ▼                     ▼
-       SENDER ACCOUNT        RECEIVER ACCOUNT
-             │                     │
-             │                     │
-             ▼                     ▼
-       CREDIT ENTRY           DEBIT ENTRY
-       100 USDT               100 USDT
-             │                     │
-             └───────────┬─────────┘
-                         │
-                         ▼
-                 LEDGER TRANSACTION
-                         │
-                         ▼
-                 LEDGER ENTRIES
-                         │
-                         ▼
-                BALANCE VALIDATION
-                         │
-                         ▼
-                DATABASE COMMIT
-                         │
-                         ▼
-                TRANSFER COMPLETE
+LedgerEntry records one posting against an account and registered asset.
+Each row contains exactly one positive debit or credit. A PostgreSQL
+append-only trigger protects posted entries from UPDATE and DELETE.
 
+Accounting convention
+---------------------
+Balance(account, asset) = SUM(debits) - SUM(credits)
+Debit increases the account balance.
+Credit decreases the account balance.
 
-How the ledger represents the transfer:
+A transfer of 100 units:
+    Sender:   debit 0,   credit 100  -> balance decreases by 100
+    Receiver: debit 100, credit 0    -> balance increases by 100
 
-LedgerTransaction
-│
-├── id
-├── reference
-├── status
-└── created_at
-    │
-    └── LedgerEntry records
-        │
-        ├── Entry 1
-        │   ├── account_id: Sender
-        │   ├── asset_id: USDT
-        │   ├── debit:  0
-        │   └── credit: 100
-        │
-        └── Entry 2
-            ├── account_id: Receiver
-            ├── asset_id: USDT
-            ├── debit:  100
-            └── credit: 0
+Total debit equals total credit for each asset represented by the transaction.
+Amounts use Decimal and PostgreSQL NUMERIC(38,18); binary floating-point is
+unsuitable for exact financial arithmetic.
 
-In NKChain's accounting convention:
-- Debit increases an account's balance.
-- Credit decreases an account's balance.
-- Every completed transaction must have equal total debits and credits.
+Transfer execution
+------------------
+1. API authenticates a verified customer and checks sender ownership.
+2. transfer_service computes a canonical request fingerprint.
+3. A PostgreSQL transaction-scoped advisory lock serializes requests that
+   share the same idempotency reference.
+4. An exact retry returns the existing transaction; a changed payload using
+   the same reference is rejected.
+5. ledger_service resolves an active asset and validates precision.
+6. Sender and receiver rows are locked in ascending ID order.
+7. Sender balance is derived from ledger entries after locks are held.
+8. Transaction and postings are created, flushed and checked for equality.
+9. API commits the operation or rolls it back.
 
-The balance calculation is:
-Balance = Sum of debits - Sum of Credits
+Funding
+-------
+fund_account() uses the EXTERNAL_FUNDING SYSTEM account. The customer receives
+a debit and the system account receives the offsetting credit. This is an
+internal ledger operation; the current API has no general-purpose funding route.
 
-The asset ID matters because an account can hold multiple assets. A USDT balance must not be combined with a USDC balance.
+Reversals
+---------
+A reversal creates a new transaction linked by reversal_of_id. It swaps the
+debit and credit values of original entries. Original rows are not edited or
+deleted. A lock on the original transaction serializes attempts; a unique
+database constraint permits at most one reversal. Customer balances are
+checked before value is removed. The API writes TRANSACTION_REVERSED in the
+same commit as the compensating postings.
 
-Funding operation:
-Funding uses the system account EXTERNAL_FUNDING.
-
-
-             FUNDING OPERATION
-                     │
-                     ▼
-              fund_account()
-                     │
-          ┌──────────┴─────────┐
-          │                    │
-          ▼                    ▼
-    USER ACCOUNT         SYSTEM ACCOUNT
-          │                    │
-          ▼                    ▼
-     DEBIT ENTRY          CREDIT ENTRY
-       100 USDT              100 USDT
-          │                    │
-          └──────────┬─────────┘
-                     │
-                     ▼
-             BALANCED TRANSACTION
-                     │
-                     ▼
-                DATABASE COMMIT
-
-This is how NKChain distinguishes customer-to-customer transfers from funding operations.
+Why this architecture
+---------------------
+- Ledger-derived balances avoid a second mutable balance source.
+- Per-asset equality prevents unrelated assets from netting one another out.
+- Database checks protect each posting's shape.
+- Append-only storage preserves historical evidence.
+- Compensating entries preserve correction history.
+- Deterministic locking and idempotency address concurrency and retries.
+- API-owned commit/rollback keeps transaction headers and postings atomic.

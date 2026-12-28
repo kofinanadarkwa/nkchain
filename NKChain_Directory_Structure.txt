@@ -1,13 +1,34 @@
-NKChain repository structure
-=============================
+NKCHAIN REPOSITORY STRUCTURE
+============================
 
 nkchain/
 |-- .env.example
 |-- .gitignore
 |-- alembic.ini
 |-- pyproject.toml
-|-- README.md
 |-- requirements.txt
+|-- README.md
+|-- Invariants.txt
+|-- How I built this project.txt
+|-- NKChain Directory and File Reference.txt
+|-- NKChain_Directory_Structure.txt
+|-- funding_smoke_test.py
+|
+|-- .github/
+|   |-- workflows/
+|       |-- nkchain-tests.yml
+|
+|-- Diagram images/
+|   |-- NKChain Cryptocurrency Ledger and Settlement Backend.jpeg
+|   |-- NKChain Financial Transfer Processing and Settlement Flow.jpeg
+|   |-- NKChain Software Project Directory Architecture.jpeg
+|
+|-- File and Folder structure/
+|   |-- Backend architecture – internal layers.txt
+|   |-- Complete NKChain directory and file structure.txt
+|   |-- Double-entry ledger architecture.txt
+|   |-- Overall NKChain system architecture.txt
+|   |-- Test environment architecture.txt
 |
 |-- app/
 |   |-- __init__.py
@@ -60,33 +81,56 @@ nkchain/
 |   |-- main.py
 |   |-- session.py
 |
+|-- docs/
+|   |-- README.md
+|   |-- NKCHAIN_MANUAL.md
+|   |-- database-migration-runbook.md
+|   |-- database-setup.txt
+|
 |-- migrations/
 |   |-- env.py
 |   |-- versions/
 |       |-- 20261227_0001_schema_compat_and_integrity.py
 |       |-- 20261227_0002_admin_audit_and_sessions.py
 |       |-- 20261227_0003_legacy_admin_role_compat.py
+|       |-- 20261228_0004_user_token_version.py
 |
 |-- scripts/
 |   |-- provision_admin.py
 |   |-- set_user_password.py
+|   |-- test_legacy_migration.py
+|
+|-- screenshots/
+|   |-- Screenshot 2026-09-21 132914.png
+|   |-- Screenshot 2026-09-25 135401.png
+|   |-- Screenshot 2026-12-02 221037.png
+|   |-- Screenshot 2026-12-02 221901.png
+|   |-- Screenshot 2026-12-04 092456.png
+|   |-- Screenshot 2026-12-08 082810.png
+|   |-- Screenshot 2026-12-08 104638.png
+|   |-- Screenshot 2026-12-08 143357.png
+|   |-- Screenshot 2026-12-08 203725.png
+|   |-- Screenshot 2026-12-08 204308.png
 |
 |-- tests/
     |-- conftest.py
     |-- test_accounts.py
+    |-- test_api_client_contract.py
     |-- test_assets.py
     |-- test_auth_assets.py
     |-- test_cli.py
     |-- test_hybrid_auth_admin.py
+    |-- test_initialization.py
     |-- test_ledger.py
     |-- test_transfers.py
     |-- test_users.py
 
 Notes
 -----
-- The API and ledger services remain the authoritative financial boundary.
-- The client exposes an interactive dashboard and direct Typer commands.
-- Legacy duplicate client layers and the hardcoded asset list are omitted.
-- SQL migrations are managed through Alembic; do not run the superseded
-  standalone authentication SQL script from the supplied archive.
-- Tests must use the separate nkchain_test database.
+- Local-only .env, .venv/, caches and bytecode are not tracked.
+- app/ is the authoritative backend; client/ is an HTTP-only consumer.
+- Alembic owns schema evolution; application startup does not create tables.
+- tests/ requires an isolated PostgreSQL database named nkchain_test.
+- scripts/test_legacy_migration.py requires a separate empty database ending
+  in nkchain_legacy_test.
+- Diagram images/ are retained unchanged; refresh them separately.

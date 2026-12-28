@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Account endpoint and ownership regression tests.
+# Why this file matters: protects the customer account boundary against ownership leaks and invalid account behavior.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 
 """
 End-to-end tests for the account API.

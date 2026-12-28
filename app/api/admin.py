@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Verified-administrator audit-log endpoint.
+# Why this file matters: privileged operational history is exposed only through a server-enforced administrator dependency.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 """Verified-administrator audit and operational endpoints."""
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session

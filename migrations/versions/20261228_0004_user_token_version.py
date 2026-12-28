@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Per-user session invalidation schema migration.
+# Why this file matters: a version counter invalidates previously issued sessions after credential changes without storing every issued token.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 """Add per-user token version for immediate session invalidation.
 
 Revision ID: 20261228_0004

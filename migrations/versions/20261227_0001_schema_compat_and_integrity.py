@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Initial schema alignment and append-only ledger migration.
+# Why this file matters: introspection and additive changes preserve existing rows while installing a database-level control against rewriting ledger history.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 """Additive schema alignment for existing installs and fresh databases.
 
 Revision ID: 20261227_0001

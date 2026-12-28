@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Isolated PostgreSQL test engine and session factory.
+# Why this file matters: tests create and drop schema objects, so the test target is validated against the application database before use.
+# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
+
 #this is the test database configuration
 """
 test_connection.py doesn't actually run tests.
