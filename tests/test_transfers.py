@@ -19,6 +19,7 @@ from app.main import app
 from app.database.connection import get_db
 from app.core.security import get_current_user
 from app.models import User, Account
+from app.models.audit import AuditLog
 from app.models.ledger.entry import LedgerEntry
 from app.models.ledger.transaction import LedgerTransaction
 from app.database.initialization import initialize_system_accounts
@@ -561,4 +562,50 @@ def test_concurrent_transfer_reuse_with_different_payload_is_rejected(client, db
     }
     assert ledger_service.get_account_balance(db, receiver.id, "USDT") in {
         Decimal("20"), Decimal("30")
+    }
+
+
+
+def test_admin_reversal_is_audited_once_with_actor_and_both_transaction_ids(client, db):
+    """A reversal audit record identifies its actor and survives idempotent retries."""
+    original_id = _create_reversal_test_transaction(
+        client, db, "audited-reversal-original"
+    )
+    admin = User(
+        username="reversal_audit_admin",
+        role="ADMIN",
+        is_verified=True,
+    )
+    db.add(admin)
+    db.commit()
+    db.refresh(admin)
+
+    # The client fixture's default identity is useful for creating the
+    # customer transfer; switch to the persisted administrator for reversal.
+    app.dependency_overrides[get_current_user] = lambda: admin
+    payload = {"reference": "audited-reversal-reference"}
+    first = client.post(f"/transfers/{original_id}/reverse", json=payload)
+    assert first.status_code == 200
+    reversal_id = first.json()["transaction_id"]
+    assert first.json()["reversal_of_id"] == original_id
+
+    retry = client.post(f"/transfers/{original_id}/reverse", json=payload)
+    assert retry.status_code == 200
+    assert retry.json()["transaction_id"] == reversal_id
+
+    logs = (
+        db.query(AuditLog)
+        .filter(
+            AuditLog.action == "TRANSACTION_REVERSED",
+            AuditLog.target_type == "TRANSACTION",
+            AuditLog.target_id == str(original_id),
+        )
+        .all()
+    )
+    assert len(logs) == 1
+    assert logs[0].actor_user_id == admin.id
+    assert logs[0].details == {
+        "original_transaction_id": original_id,
+        "reversal_transaction_id": reversal_id,
+        "reference": "audited-reversal-reference",
     }
