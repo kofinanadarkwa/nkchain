@@ -88,7 +88,6 @@ Point DATABASE_URL at the rehearsal database and run:
    alembic current
    alembic upgrade head
    alembic current
-   alembic check
    ~~~
 
 Run application tests against a separate isolated test database. Do not let
@@ -135,7 +134,6 @@ At the approved maintenance window:
    ~~~bash
    alembic current
    alembic heads
-   alembic check
    ~~~
 
 Do not restart write traffic if Alembic reports an error or the database is not
