@@ -25,7 +25,7 @@ def provision_admin(db: Session, username: str, password: str) -> User:
     user.role = "ADMIN"
     user.is_verified = True
     # Privilege elevation and credential replacement must stale every prior JWT.
-    user.token_version += 1
+    user.token_version = (user.token_version or 0) + 1
     return user
 
 
