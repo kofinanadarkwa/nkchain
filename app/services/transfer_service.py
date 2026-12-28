@@ -11,6 +11,7 @@ import json
 from decimal import Decimal
 from uuid import uuid4
 
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.models.ledger.transaction import LedgerTransaction
@@ -65,6 +66,22 @@ def transfer_funds(
 
     fingerprint = _request_fingerprint(
         sender_account_id, receiver_account_id, asset, amount
+    )
+
+    # Serialize requests sharing an idempotency reference before looking up
+    # the transaction. Without this lock, concurrent retries can both observe
+    # no existing row; the unique constraint then turns a valid retry into 409.
+    # The transaction-scoped lock is released automatically on commit/rollback.
+    lock_key = int.from_bytes(
+        hashlib.sha256(
+            f"nkchain:transfer:{transaction_reference}".encode("utf-8")
+        ).digest()[:8],
+        byteorder="big",
+        signed=True,
+    )
+    db.execute(
+        text("SELECT pg_advisory_xact_lock(:lock_key)"),
+        {"lock_key": lock_key},
     )
 
     existing = (
