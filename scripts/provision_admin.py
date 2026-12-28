@@ -15,6 +15,20 @@ from app.database.connection import SessionLocal
 from app.models.user import User
 
 
+def provision_admin(db: Session, username: str, password: str) -> User:
+    """Create or elevate an administrator and invalidate every prior session."""
+    user = db.query(User).filter(User.username == username).with_for_update().first()
+    if user is None:
+        user = User(username=username)
+        db.add(user)
+    user.password_hash = hash_password(password)
+    user.role = "ADMIN"
+    user.is_verified = True
+    # Privilege elevation and credential replacement must stale every prior JWT.
+    user.token_version += 1
+    return user
+
+
 def main() -> None:
     username = input("Administrator username: ").strip()
     if not username:
@@ -28,13 +42,7 @@ def main() -> None:
 
     db: Session = SessionLocal()
     try:
-        user = db.query(User).filter(User.username == username).first()
-        if user is None:
-            user = User(username=username)
-            db.add(user)
-        user.password_hash = hash_password(password)
-        user.role = "ADMIN"
-        user.is_verified = True
+        provision_admin(db, username, password)
         db.commit()
         print(f"Verified administrator provisioned: {username}")
     except Exception:
