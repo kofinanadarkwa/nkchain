@@ -116,17 +116,20 @@ def reverse_transfer_endpoint(transaction_id: int, payload: ReversalCreate,
         # The ledger reversal and its audit event share one commit. Querying
         # after reverse_transaction() is safe because that service locks the
         # original transaction before returning an existing or new reversal.
-        prior_audit = (
+        prior_audits = (
             db.query(AuditLog)
             .filter(
                 AuditLog.action == "TRANSACTION_REVERSED",
                 AuditLog.target_type == "TRANSACTION",
                 AuditLog.target_id == str(transaction_id),
-                AuditLog.details["reversal_transaction_id"].as_string() == str(transaction.id),
             )
-            .first()
+            .all()
         )
-        if prior_audit is None:
+        already_audited = any(
+            log.details.get("reversal_transaction_id") == transaction.id
+            for log in prior_audits
+        )
+        if not already_audited:
             db.add(AuditLog(
                 actor_user_id=admin.id,
                 action="TRANSACTION_REVERSED",
