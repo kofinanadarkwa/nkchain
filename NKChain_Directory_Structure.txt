@@ -1,0 +1,92 @@
+NKChain repository structure
+=============================
+
+nkchain/
+|-- .env.example
+|-- .gitignore
+|-- alembic.ini
+|-- pyproject.toml
+|-- README.md
+|-- requirements.txt
+|
+|-- app/
+|   |-- __init__.py
+|   |-- main.py
+|   |-- api/
+|   |   |-- __init__.py
+|   |   |-- accounts.py
+|   |   |-- admin.py
+|   |   |-- assets.py
+|   |   |-- auth.py
+|   |   |-- transfers.py
+|   |   |-- users.py
+|   |-- core/
+|   |   |-- __init__.py
+|   |   |-- security.py
+|   |-- database/
+|   |   |-- __init__.py
+|   |   |-- connection.py
+|   |   |-- initialization.py
+|   |   |-- test_connection.py
+|   |-- models/
+|   |   |-- __init__.py
+|   |   |-- account.py
+|   |   |-- asset.py
+|   |   |-- audit.py
+|   |   |-- revoked_token.py
+|   |   |-- user.py
+|   |   |-- ledger/
+|   |       |-- __init__.py
+|   |       |-- entry.py
+|   |       |-- transaction.py
+|   |-- schemas/
+|   |   |-- __init__.py
+|   |   |-- account.py
+|   |   |-- asset.py
+|   |   |-- transfer.py
+|   |   |-- user.py
+|   |-- services/
+|       |-- __init__.py
+|       |-- account_service.py
+|       |-- asset_service.py
+|       |-- ledger_service.py
+|       |-- transfer_service.py
+|       |-- user_service.py
+|
+|-- client/
+|   |-- __init__.py
+|   |-- api_client.py
+|   |-- config.py
+|   |-- main.py
+|   |-- session.py
+|
+|-- migrations/
+|   |-- env.py
+|   |-- versions/
+|       |-- 20261227_0001_schema_compat_and_integrity.py
+|       |-- 20261227_0002_admin_audit_and_sessions.py
+|       |-- 20261227_0003_legacy_admin_role_compat.py
+|
+|-- scripts/
+|   |-- provision_admin.py
+|   |-- set_user_password.py
+|
+|-- tests/
+    |-- conftest.py
+    |-- test_accounts.py
+    |-- test_assets.py
+    |-- test_auth_assets.py
+    |-- test_cli.py
+    |-- test_hybrid_auth_admin.py
+    |-- test_ledger.py
+    |-- test_transfers.py
+    |-- test_users.py
+
+Notes
+-----
+- The API and ledger services remain the authoritative financial boundary.
+- The client exposes an interactive dashboard and direct Typer commands.
+- Legacy duplicate client layers and the hardcoded asset list are omitted.
+- SQL migrations are managed through Alembic; do not run the superseded
+  standalone authentication SQL script from the supplied archive.
+- Tests must use the separate nkchain_test database.

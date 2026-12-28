@@ -1,0 +1,3 @@
+PostgreSQL configuration reference
+
+The original development environment used PostgreSQL 18 on port 5432 with the postgres superuser. Configure DATABASE_URL and TEST_DATABASE_URL locally in .env; never commit credentials.

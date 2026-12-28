@@ -1,0 +1,50 @@
+"""Set credentials for an existing customer using a trusted local operator session.
+
+This is the migration path for accounts created before password authentication
+was introduced. It does not change verification or role privileges.
+"""
+
+import getpass
+import os
+
+from app.core.security import hash_password
+from app.database.connection import SessionLocal
+from app.models.user import User
+
+
+def set_user_password(db, username: str, password: str) -> User:
+    """Replace an existing user's password and invalidate all prior sessions."""
+    user = db.query(User).filter(User.username == username).with_for_update().first()
+    if user is None:
+        raise ValueError("User not found; this command does not create accounts.")
+    user.password_hash = hash_password(password)
+    user.token_version = (user.token_version or 0) + 1
+    return user
+
+
+def main() -> None:
+    username = input("Existing username: ").strip()
+    if not username:
+        raise SystemExit("Username cannot be empty.")
+    password = getpass.getpass("New password (12+ characters): ")
+    confirmation = getpass.getpass("Confirm password: ")
+    if len(password) < 12 or password != confirmation:
+        raise SystemExit("Passwords must match and contain at least 12 characters.")
+    secret = os.getenv("JWT_SECRET_KEY", "")
+    if len(secret) < 32:
+        raise SystemExit("Configure JWT_SECRET_KEY (at least 32 characters) first.")
+
+    db = SessionLocal()
+    try:
+        set_user_password(db, username, password)
+        db.commit()
+        print(f"Credentials updated for {username}; role and verification were unchanged.")
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
+
+
+if __name__ == "__main__":
+    main()
