@@ -368,3 +368,11 @@ def test_transaction_inspection_renders_ledger_postings(monkeypatch):
     assert "Entry ID" in rendered
     assert "Credit" in rendered
     assert "Debit" in rendered
+
+
+
+def test_transfers_help_exposes_transaction_inspection():
+    result = runner.invoke(app, ["transfers", "--help"])
+    assert result.exit_code == 0
+    assert "get" in result.stdout
+    assert "inspect" in result.stdout
