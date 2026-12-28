@@ -12,6 +12,16 @@ from app.database.connection import SessionLocal
 from app.models.user import User
 
 
+def set_user_password(db, username: str, password: str) -> User:
+    """Replace an existing user's password and invalidate all prior sessions."""
+    user = db.query(User).filter(User.username == username).with_for_update().first()
+    if user is None:
+        raise ValueError("User not found; this command does not create accounts.")
+    user.password_hash = hash_password(password)
+    user.token_version += 1
+    return user
+
+
 def main() -> None:
     username = input("Existing username: ").strip()
     if not username:
@@ -26,10 +36,7 @@ def main() -> None:
 
     db = SessionLocal()
     try:
-        user = db.query(User).filter(User.username == username).with_for_update().first()
-        if user is None:
-            raise SystemExit("User not found; this command does not create accounts.")
-        user.password_hash = hash_password(password)
+        set_user_password(db, username, password)
         db.commit()
         print(f"Credentials updated for {username}; role and verification were unchanged.")
     except Exception:
