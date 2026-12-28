@@ -7,7 +7,9 @@ to verify that the API, application services and ledger work
 together correctly.
 """
 
+from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
+from threading import Barrier
 
 import pytest
 from fastapi.testclient import TestClient
@@ -17,9 +19,13 @@ from app.main import app
 from app.database.connection import get_db
 from app.core.security import get_current_user
 from app.models import User, Account
+from app.models.ledger.entry import LedgerEntry
+from app.models.ledger.transaction import LedgerTransaction
 from app.database.initialization import initialize_system_accounts
+from app.database.test_connection import TestSessionLocal
 from app.services.asset_service import register_asset
-from app.services.ledger_service import fund_account
+from app.services.ledger_service import fund_account, reverse_transaction
+from app.services import ledger_service
 
 
 @pytest.fixture
@@ -305,3 +311,145 @@ def test_transaction_inspection_returns_exact_postings_to_participants(client, d
     unrelated_view = client.get("/transfers/inspection-transfer-001")
     assert unrelated_view.status_code == 404
     assert unrelated_view.json()["detail"] == "Transaction not found"
+
+
+
+def _create_reversal_test_transaction(client, db, reference):
+    """Create and fund a customer transfer that can be reversed."""
+    sender, receiver = prepare_transfer_accounts(
+        db=db,
+        alice_username=f"{reference}_sender",
+        bob_username=f"{reference}_receiver",
+    )
+    fund_account(
+        db=db,
+        account_id=sender.id,
+        asset="USDT",
+        amount=Decimal("100"),
+        reference=f"{reference}-funding",
+    )
+    db.commit()
+    response = client.post(
+        "/transfers/",
+        json={
+            "sender_account_id": sender.id,
+            "receiver_account_id": receiver.id,
+            "asset": "USDT",
+            "amount": "25",
+            "reference": reference,
+        },
+    )
+    assert response.status_code == 200
+    return response.json()["transaction_id"]
+
+
+def test_concurrent_reversal_requests_with_same_reference_are_idempotent(client, db):
+    """Two simultaneous retries must return one persisted reversal."""
+    original_id = _create_reversal_test_transaction(
+        client, db, "concurrent-reversal-same-reference"
+    )
+    barrier = Barrier(2)
+    reversal_reference = "concurrent-reversal-idempotency-key"
+
+    def reverse_once():
+        with TestSessionLocal() as session:
+            barrier.wait(timeout=10)
+            reversal = reverse_transaction(
+                db=session,
+                transaction_id=original_id,
+                reference=reversal_reference,
+            )
+            session.commit()
+            return reversal.id
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        reversal_ids = list(executor.map(lambda _: reverse_once(), range(2)))
+
+    assert reversal_ids[0] == reversal_ids[1]
+    assert (
+        db.query(LedgerTransaction)
+        .filter(LedgerTransaction.reversal_of_id == original_id)
+        .count()
+        == 1
+    )
+
+
+def test_concurrent_reversal_requests_with_different_references_only_reverse_once(
+    client, db
+):
+    """Competing distinct reversal keys cannot create two compensating events."""
+    original_id = _create_reversal_test_transaction(
+        client, db, "concurrent-reversal-different-references"
+    )
+    barrier = Barrier(2)
+
+    def reverse_once(reference):
+        with TestSessionLocal() as session:
+            barrier.wait(timeout=10)
+            try:
+                reversal = reverse_transaction(
+                    db=session,
+                    transaction_id=original_id,
+                    reference=reference,
+                )
+                session.commit()
+                return ("success", reversal.id)
+            except ValueError as exc:
+                session.rollback()
+                assert "already been reversed" in str(exc)
+                return ("conflict", None)
+
+    references = ["concurrent-reversal-key-a", "concurrent-reversal-key-b"]
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        outcomes = list(executor.map(reverse_once, references))
+
+    assert sum(outcome[0] == "success" for outcome in outcomes) == 1
+    assert sum(outcome[0] == "conflict" for outcome in outcomes) == 1
+    assert (
+        db.query(LedgerTransaction)
+        .filter(LedgerTransaction.reversal_of_id == original_id)
+        .count()
+        == 1
+    )
+
+
+def test_reversal_validation_failure_rolls_back_header_and_postings(
+    client, db, monkeypatch
+):
+    """A failure after reversal rows are flushed must leave no partial reversal."""
+    original_id = _create_reversal_test_transaction(
+        client, db, "reversal-rollback-original"
+    )
+    original_entry_count = (
+        db.query(LedgerEntry)
+        .filter(LedgerEntry.transaction_id == original_id)
+        .count()
+    )
+
+    def fail_balance_validation(_db, _transaction_id):
+        raise ValueError("Injected reversal balance-validation failure")
+
+    monkeypatch.setattr(
+        ledger_service, "_assert_transaction_balanced", fail_balance_validation
+    )
+    response = client.post(
+        f"/transfers/{original_id}/reverse",
+        json={"reference": "reversal-rollback-attempt"},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Injected reversal balance-validation failure"
+
+    db.expire_all()
+    assert (
+        db.query(LedgerTransaction)
+        .filter(LedgerTransaction.reversal_of_id == original_id)
+        .count()
+        == 0
+    )
+    assert (
+        db.query(LedgerEntry)
+        .filter(LedgerEntry.transaction_id == original_id)
+        .count()
+        == original_entry_count
+    )
