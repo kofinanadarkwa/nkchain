@@ -322,3 +322,49 @@ def test_verified_dashboard_home_menu_is_rendered_once(monkeypatch, role, is_adm
         assert "Asset administration" not in rendered
         assert "User administration" not in rendered
         assert "Administrative audit log" not in rendered
+
+
+
+def test_transaction_inspection_renders_ledger_postings(monkeypatch):
+    from io import StringIO
+    from rich.console import Console
+
+    output = StringIO()
+    monkeypatch.setattr(cli, "console", Console(file=output, width=120))
+    monkeypatch.setattr(cli, "OUTPUT_FORMAT", "table")
+
+    cli._show(
+        {
+            "id": 12,
+            "reference": "inspection-001",
+            "status": "COMPLETED",
+            "created_at": "2026-12-28T08:00:00+00:00",
+            "reversal_of_id": None,
+            "entries": [
+                {
+                    "entry_id": 31,
+                    "account_id": 2,
+                    "account_type": "USER",
+                    "asset": "USDT",
+                    "debit": "0E-18",
+                    "credit": "12.345678000000000000",
+                },
+                {
+                    "entry_id": 32,
+                    "account_id": 3,
+                    "account_type": "USER",
+                    "asset": "USDT",
+                    "debit": "12.345678000000000000",
+                    "credit": "0E-18",
+                },
+            ],
+        }
+    )
+
+    rendered = output.getvalue()
+    assert "Ledger postings" in rendered
+    assert "inspection-001" in rendered
+    assert "12.345678000000000000" in rendered
+    assert "Entry ID" in rendered
+    assert "Credit" in rendered
+    assert "Debit" in rendered
