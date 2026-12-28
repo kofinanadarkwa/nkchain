@@ -70,6 +70,17 @@ GITHUB AUTOMATION
     Why it matters: runs repeatable checks on repository changes and helps
     detect regressions before integration.
 
+PROJECT CHALLENGE NOTES
+-----------------------
+challenges I faced and how I solved them/
+    Historical notes describing implementation problems and their resolutions:
+    - challenge 1.txt through challenge 8.txt
+    - Actual fix for challenge 1.txt
+    - the worst challenges.txt
+    Why it matters: preserves the engineering problem-solving history. Treat
+    these notes as project history; verify current source before assuming an
+    old workaround is still part of the implementation.
+
 ARCHITECTURE DIAGRAMS AND SUPPORTING NOTES
 ------------------------------------------
 
