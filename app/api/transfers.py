@@ -7,6 +7,7 @@ from app.database.connection import get_db
 from app.models.account import Account
 from app.models.ledger.entry import LedgerEntry
 from app.models.ledger.transaction import LedgerTransaction
+from app.models.asset import Asset
 from app.models.user import User
 from app.schemas.transfer import TransferCreate, TransferResponse, ReversalCreate
 from app.services.transfer_service import transfer_funds
@@ -69,8 +70,38 @@ def list_transactions(limit: int = Query(default=100, ge=1, le=500),
 def get_transfer(reference: str, db: Session = Depends(get_db),
                  user: User = Depends(require_verified_user)):
     row = _visible_transaction(db, reference, user)
-    return {"id": row.id, "reference": row.reference, "status": row.status,
-            "created_at": row.created_at.isoformat(), "reversal_of_id": row.reversal_of_id}
+
+    # The same participant check gates both the transaction header and its
+    # postings. Never expose ledger rows through an unscoped transaction ID.
+    postings = (
+        db.query(LedgerEntry, Account, Asset)
+        .join(Account, Account.id == LedgerEntry.account_id)
+        .join(Asset, Asset.id == LedgerEntry.asset_id)
+        .filter(LedgerEntry.transaction_id == row.id)
+        .order_by(LedgerEntry.id.asc())
+        .all()
+    )
+
+    return {
+        "id": row.id,
+        "reference": row.reference,
+        "status": row.status,
+        "created_at": row.created_at.isoformat(),
+        "reversal_of_id": row.reversal_of_id,
+        "entries": [
+            {
+                "entry_id": entry.id,
+                # System account identifiers are internal implementation details.
+                "account_id": account.id if account.account_type == "USER" else None,
+                "account_type": account.account_type,
+                "asset": asset.symbol,
+                # Decimal strings preserve the database's exact numeric value.
+                "debit": str(entry.debit),
+                "credit": str(entry.credit),
+            }
+            for entry, account, asset in postings
+        ],
+    }
 
 
 @router.post("/{transaction_id}/reverse", response_model=TransferResponse)
