@@ -23,6 +23,18 @@ nkchain/
 |   |-- NKChain Financial Transfer Processing and Settlement Flow.jpeg
 |   |-- NKChain Software Project Directory Architecture.jpeg
 |
+|-- challenges I faced and how I solved them/
+|   |-- Actual fix for challenge 1.txt
+|   |-- challenge 1.txt
+|   |-- challenge 2.txt
+|   |-- challenge 3.txt
+|   |-- challenge 4.txt
+|   |-- challenge 5.txt
+|   |-- challenge 6.txt
+|   |-- challenge 7.txt
+|   |-- challenge 8.txt
+|   |-- the worst challenges.txt
+|
 |-- File and Folder structure/
 |   |-- Backend architecture – internal layers.txt
 |   |-- Complete NKChain directory and file structure.txt
