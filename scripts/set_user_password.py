@@ -17,6 +17,7 @@ from app.database.connection import SessionLocal
 from app.models.user import User
 
 
+# Replaces the password hash for an existing user and increments token_version to invalidate all outstanding sessions. It deliberately leaves role and verification unchanged so credential recovery cannot silently grant privileges.
 def set_user_password(db, username: str, password: str) -> User:
     """Replace an existing user's password and invalidate all prior sessions."""
     user = db.query(User).filter(User.username == username).with_for_update().first()
@@ -27,6 +28,7 @@ def set_user_password(db, username: str, password: str) -> User:
     return user
 
 
+# Collects the target username and new password from a trusted local operator, then runs the password update with explicit transaction handling. This supports recovery for existing accounts without a public unauthenticated reset endpoint.
 def main() -> None:
     username = input("Existing username: ").strip()
     if not username:

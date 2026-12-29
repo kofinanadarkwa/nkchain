@@ -24,6 +24,7 @@ branch_labels = None
 depends_on = None
 
 
+# Introspects the existing schema, creates missing base structures and adds required compatibility fields and ledger protections without discarding existing rows. This establishes the first explicit, data-preserving migration baseline.
 def upgrade():
     bind = op.get_bind()
     inspector = inspect(bind)
@@ -82,6 +83,7 @@ def upgrade():
     """)
 
 
+# Reverses only the schema changes introduced by this revision where safe. Keeping downgrade logic explicit supports controlled rollback while avoiding unintended deletion of pre-existing financial data.
 def downgrade():
     # The trigger can be removed safely. Data columns are retained deliberately:
     # dropping credential/authorization data during downgrade risks account lockout.

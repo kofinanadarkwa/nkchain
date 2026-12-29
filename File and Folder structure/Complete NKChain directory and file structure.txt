@@ -131,7 +131,7 @@ nkchain/
     ├── test_assets.py
     ├── test_auth_assets.py
     ├── test_cli.py
-    ├── test_hybrid_auth_admin.py
+    ├── test_auth_admin_workflows.py
     ├── test_initialization.py
     ├── test_ledger.py
     ├── test_transfers.py

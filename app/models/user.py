@@ -13,6 +13,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.database.connection import Base
 
 
+# Represents a customer's or administrator's identity and current authorization state. Password hashes, role, verification and token version are kept here so authentication decisions use current database state rather than trusting stale token claims.
 class User(Base):
     __tablename__ = "users"
 

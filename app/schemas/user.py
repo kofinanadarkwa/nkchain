@@ -7,10 +7,12 @@
 from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field
 
+# Validates public user registration input, restricting usernames to a predictable character set and requiring a sufficiently long password before service logic runs.
 class UserCreate(BaseModel):
     username: str = Field(min_length=3, max_length=50, pattern=r"^[A-Za-z0-9_.-]+$")
     password: str = Field(min_length=12, max_length=128)
 
+# Defines the user fields safe to serialize to clients. It deliberately excludes password hashes and other authentication internals.
 class UserResponse(BaseModel):
     id: int
     username: str

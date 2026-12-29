@@ -17,9 +17,11 @@ from client.api_client import APIError, NKChainClient
 
 
 @pytest.fixture
+# Builds an NKChainClient against an in-memory HTTPX mock transport, allowing endpoint behavior to be tested without a live API.
 def client_factory():
     clients = []
 
+    # Creates a client with a supplied mock request handler and optional token, providing deterministic HTTP responses for contract tests.
     def build(handler, token="test-token"):
         client = NKChainClient(base_url="https://nkchain.test", token=token)
         client.http.close()
@@ -72,11 +74,13 @@ def client_factory():
         ("audit_logs", "GET", "/admin/audit-logs", {"params": {"limit": 40}}),
     ],
 )
+# Checks every client operation uses the expected HTTP method, path, payload and query parameters. This prevents CLI/backend contract drift.
 def test_every_client_method_uses_expected_http_contract(
     client_factory, operation, method, path, kwargs
 ):
     captured = []
 
+    # Returns controlled responses while recording requests so the test can inspect the outgoing contract.
     def handler(request):
         captured.append(request)
         payload = {"access_token": "rotated-token", "user": {"id": 1}}
@@ -122,6 +126,7 @@ def test_every_client_method_uses_expected_http_contract(
     assert request.headers["Authorization"] == "Bearer test-token"
 
 
+# Verifies a successful login attaches the issued bearer token to subsequent API calls.
 def test_login_propagates_new_bearer_token_to_follow_up_requests(client_factory):
     seen = []
 
@@ -143,6 +148,7 @@ def test_login_propagates_new_bearer_token_to_follow_up_requests(client_factory)
 
 
 @pytest.mark.parametrize("status_code", [401, 403, 404, 409])
+# Verifies non-success HTTP responses become a consistent APIError with useful backend details.
 def test_http_error_statuses_are_translated_to_api_error(client_factory, status_code):
     def handler(request):
         return httpx.Response(status_code, json={"detail": "contract failure"})
@@ -152,6 +158,7 @@ def test_http_error_statuses_are_translated_to_api_error(client_factory, status_
         api.health()
 
 
+# Verifies connection failures produce a terminal-safe message that helps the operator diagnose an unavailable backend.
 def test_api_unavailable_is_reported_as_actionable_api_error(client_factory):
     def handler(request):
         raise httpx.ConnectError("connection refused", request=request)
@@ -161,6 +168,7 @@ def test_api_unavailable_is_reported_as_actionable_api_error(client_factory):
         api.health()
 
 
+# Verifies timeouts warn users to check the original transfer reference instead of blindly submitting a second financial operation.
 def test_timeout_is_reported_without_suggesting_blind_transfer_retry(client_factory):
     def handler(request):
         raise httpx.ReadTimeout("timed out", request=request)
@@ -171,6 +179,7 @@ def test_timeout_is_reported_without_suggesting_blind_transfer_retry(client_fact
 
 
 
+# Checks the client's endpoint paths exist in the backend OpenAPI contract, catching mismatched routes.
 def test_client_endpoints_are_present_in_backend_openapi():
     """Catch client/backend route drift even when mocked HTTP calls still pass."""
     from app.main import app as backend_app
@@ -216,6 +225,7 @@ def test_client_endpoints_are_present_in_backend_openapi():
     ("active", "expected_path"),
     [(True, "/assets/USDC/activate"), (False, "/assets/USDC/deactivate")],
 )
+# Verifies activation and deactivation requests map to the corresponding backend routes.
 def test_set_asset_active_selects_the_matching_backend_route(
     client_factory, active, expected_path
 ):

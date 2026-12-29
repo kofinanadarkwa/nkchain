@@ -36,12 +36,14 @@ from app.services import ledger_service
 
 
 @pytest.fixture
+# Creates a FastAPI test client bound to the isolated test database for transfer API scenarios.
 def client(db):
     """
     Overrides the database dependency so API requests use
     the isolated test database session from conftest.py.
     """
 
+    # Overrides the API database dependency with the dedicated test session factory.
     def override_get_db():
         try:
             yield db
@@ -59,6 +61,7 @@ def client(db):
         app.dependency_overrides.clear()
 
 
+# Creates two test users and accounts and funds the sender so API transfer scenarios start from known balances.
 def prepare_transfer_accounts(db, alice_username, bob_username):
     """
     Creates the users, customer accounts, registered asset
@@ -102,6 +105,7 @@ def prepare_transfer_accounts(db, alice_username, bob_username):
     return alice_account, bob_account
 
 
+# Verifies a successful API transfer and confirms a repeated reference cannot create a second posting.
 def test_api_transfer_success_and_duplicate_conflict(client, db):
     alice_account, bob_account = prepare_transfer_accounts(
         db=db,
@@ -147,6 +151,7 @@ def test_api_transfer_success_and_duplicate_conflict(client, db):
     changed_retry = client.post("/transfers/", json=changed_payload)
     assert changed_retry.status_code == 409
     assert "Idempotency reference" in changed_retry.json()["detail"]
+# Verifies the API returns a controlled error when a sender lacks sufficient ledger balance.
 def test_api_transfer_insufficient_funds(client, db):
     alice_account, bob_account = prepare_transfer_accounts(
         db=db,
@@ -189,6 +194,7 @@ def test_api_transfer_insufficient_funds(client, db):
         ),
     ],
 )
+# Verifies public transfer requests cannot use internal SYSTEM accounts as customer senders or receivers.
 def test_api_transfer_rejects_system_accounts(
     client,
     db,
@@ -256,6 +262,7 @@ def test_api_transfer_rejects_system_accounts(
 
 
 
+# Verifies transaction participants can inspect the exact decimal debit and credit postings while unrelated users cannot.
 def test_transaction_inspection_returns_exact_postings_to_participants(client, db):
     alice_account, bob_account = prepare_transfer_accounts(
         db=db,
@@ -321,6 +328,7 @@ def test_transaction_inspection_returns_exact_postings_to_participants(client, d
 
 
 
+# Creates a completed transaction fixture used by reversal authorization, idempotency and concurrency tests.
 def _create_reversal_test_transaction(client, db, reference):
     """Create and fund a customer transfer that can be reversed."""
     sender, receiver = prepare_transfer_accounts(
@@ -350,6 +358,7 @@ def _create_reversal_test_transaction(client, db, reference):
     return response.json()["transaction_id"]
 
 
+# Verifies simultaneous reversal requests using the same reference resolve to one compensating transaction.
 def test_concurrent_reversal_requests_with_same_reference_are_idempotent(client, db):
     """Two simultaneous retries must return one persisted reversal."""
     original_id = _create_reversal_test_transaction(
@@ -358,6 +367,7 @@ def test_concurrent_reversal_requests_with_same_reference_are_idempotent(client,
     barrier = Barrier(2)
     reversal_reference = "concurrent-reversal-idempotency-key"
 
+    # Submits one reversal request in the concurrency test and captures its result.
     def reverse_once():
         with TestSessionLocal() as session:
             barrier.wait(timeout=10)
@@ -381,6 +391,7 @@ def test_concurrent_reversal_requests_with_same_reference_are_idempotent(client,
     )
 
 
+# Verifies concurrent requests with different references cannot create multiple reversals of one original transaction.
 def test_concurrent_reversal_requests_with_different_references_only_reverse_once(
     client, db
 ):
@@ -420,6 +431,7 @@ def test_concurrent_reversal_requests_with_different_references_only_reverse_onc
     )
 
 
+# Forces reversal balance validation to fail and verifies no partial reversal header or postings remain.
 def test_reversal_validation_failure_rolls_back_header_and_postings(
     client, db, monkeypatch
 ):
@@ -433,6 +445,7 @@ def test_reversal_validation_failure_rolls_back_header_and_postings(
         .count()
     )
 
+    # Injects a deterministic balance-validation failure to test reversal rollback behavior.
     def fail_balance_validation(_db, _transaction_id):
         raise ValueError("Injected reversal balance-validation failure")
 
@@ -463,6 +476,7 @@ def test_reversal_validation_failure_rolls_back_header_and_postings(
 
 
 
+# Verifies simultaneous retries with the same idempotency key return the same financial transaction.
 def test_concurrent_transfer_retries_with_same_reference_return_same_transaction(
     client, db
 ):
@@ -484,6 +498,7 @@ def test_concurrent_transfer_retries_with_same_reference_return_same_transaction
     barrier = Barrier(2)
     reference = "concurrent-transfer-idempotency-key"
 
+    # Submits one transfer attempt in the concurrency test and returns the resulting transaction identity.
     def submit_once():
         with TestSessionLocal() as session:
             barrier.wait(timeout=10)
@@ -512,6 +527,7 @@ def test_concurrent_transfer_retries_with_same_reference_return_same_transaction
     assert ledger_service.get_account_balance(db, receiver.id, "USDT") == Decimal("25")
 
 
+# Verifies reusing an idempotency reference with a changed amount is rejected rather than treated as a valid retry.
 def test_concurrent_transfer_reuse_with_different_payload_is_rejected(client, db):
     """A shared key cannot authorize two different transfer payloads."""
     sender, receiver = prepare_transfer_accounts(
@@ -571,6 +587,7 @@ def test_concurrent_transfer_reuse_with_different_payload_is_rejected(client, db
 
 
 
+# Verifies an administrator reversal produces one attributable audit event linking the original and compensating transaction.
 def test_admin_reversal_is_audited_once_with_actor_and_both_transaction_ids(client, db):
     """A reversal audit record identifies its actor and survives idempotent retries."""
     original_id = _create_reversal_test_transaction(

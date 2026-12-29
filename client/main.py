@@ -1,88 +1,44 @@
 # NKCHAIN FILE SUMMARY
-# Purpose: Hybrid Rich dashboard and Typer command-line interface.
-# Why this file matters: one HTTP-only client supports human navigation and scripts; local permission checks improve feedback but never replace backend authorization.
+# Purpose: Rich interactive terminal client for customer and administrator workflows.
+# Why this file matters: provides a guided HTTP-only interface while FastAPI remains authoritative for permissions and financial rules.
 # Keep this module within its layer; cross-layer policy belongs at the owning boundary.
 
-"""NKChain hybrid terminal: interactive dashboard plus direct Typer commands.
+"""NKChain interactive terminal client.
 
-Both interfaces use the same HTTPX adapter. The client is not an authorization
-boundary; the API independently checks identity, verification and permissions.
+The Rich dashboard is the sole user interface. It communicates with FastAPI
+through NKChainClient; it never imports backend services or accesses PostgreSQL.
+The API independently enforces identity, verification, ownership and permissions.
 """
+
+import sys
 from uuid import uuid4
-import json
-import typer
-from rich.console import Console
+
 from rich.align import Align
+from rich.console import Console
 from rich.panel import Panel
 from rich.prompt import Prompt, Confirm, IntPrompt
 from rich.table import Table
+
 from client.api_client import NKChainClient, APIError
 from client.session import get_token, save_token, clear_token
 
 console = Console()
-OUTPUT_FORMAT = 'table'
-app = typer.Typer(name="nkchain", help="NKChain ledger and settlement terminal.",
-                  invoke_without_command=True, no_args_is_help=False)
-auth_app = typer.Typer(help="Register, authenticate and manage the CLI session.")
-accounts_app = typer.Typer(help="Manage your customer accounts.")
-transfers_app = typer.Typer(help="Initiate and inspect transfers.")
-assets_app = typer.Typer(help="Discover registered assets.")
-balances_app = typer.Typer(help="Inspect ledger-derived balances.")
-admin_app = typer.Typer(help="Verified-administrator operations.")
-admin_assets = typer.Typer(help="Manage the asset registry.")
-admin_users = typer.Typer(help="Manage user verification and credentials.")
-system_app = typer.Typer(help="System status and version.")
-for group, name in [(auth_app,"auth"),(accounts_app,"accounts"),(transfers_app,"transfers"),
-                    (assets_app,"assets"),(balances_app,"balances"),(admin_app,"admin"),
-                    (system_app,"system")]:
-    app.add_typer(group, name=name)
-admin_app.add_typer(admin_assets, name="assets")
-admin_app.add_typer(admin_users, name="users")
 
 
+# Builds an API client using the token held by the OS credential manager. This keeps authenticated client construction consistent across dashboard operations.
 def _api():
     return NKChainClient(token=get_token())
 
 
-def _run(action, permission: str | None = None):
-    """Run a CLI operation after a fresh client-side permission check.
-
-    This check improves discoverability and feedback only. Every API route
-    independently enforces authorization and remains the security boundary.
-    """
-    api = _api()
-    try:
-        if permission:
-            granted = api.permissions().get("permissions", [])
-            if permission not in granted:
-                raise APIError(
-                    f"Permission required: {permission}. "
-                    "This operation is not available to the current session."
-                )
-        result = action(api)
-        if result is not None: _show(result)
-        return result
-    except (APIError, RuntimeError, ValueError) as exc:
-        typer.echo(str(exc), err=True)
-        raise typer.Exit(code=1)
-    finally:
-        api.close()
-
-
+# Renders API responses as readable Rich panels and expands transaction entries into a structured posting table. Clear presentation helps users inspect financial evidence without changing backend data.
 def _show(value, title="NKChain"):
-    if OUTPUT_FORMAT == "json":
-        console.print(json.dumps(value, default=str, indent=2), markup=False)
-        return
-
-    # Transaction inspection gets a readable posting table; all other
-    # responses retain the compact generic representation.
+    """Render an API result as a Rich panel or a readable ledger-posting table."""
     if isinstance(value, dict) and isinstance(value.get("entries"), list):
         summary = {
             key: value.get(key)
             for key in ("id", "reference", "status", "created_at", "reversal_of_id")
         }
         console.print(Panel.fit(str(summary), title="Transaction", border_style="cyan"))
-
         table = Table(title="Ledger postings", show_lines=True)
         table.add_column("Entry ID", justify="right")
         table.add_column("Account", justify="right")
@@ -102,12 +58,10 @@ def _show(value, title="NKChain"):
             )
         console.print(table)
         return
-
     console.print(Panel.fit(str(value), title=title, border_style="cyan"))
 
 
-
-
+# Validates a user's selection against the displayed options and optionally renders the menu. It centralizes navigation input so invalid choices cannot dispatch arbitrary actions.
 def _menu(
     title: str,
     options: list[tuple[str, str]],
@@ -144,6 +98,7 @@ def _menu(
         console.print("[yellow]Choose a displayed option.[/yellow]")
 
 
+# Runs the unauthenticated welcome flow, supports registration or sign-in, persists a successful login token, and then enters the authenticated dashboard. It keeps guest actions separate from verified financial operations.
 def _guest_then_dashboard():
     api = NKChainClient()
     try:
@@ -183,6 +138,7 @@ def _guest_then_dashboard():
     _dashboard()
 
 
+# Loads the current profile and permissions, then routes the user through customer or administrator workflows. It refreshes identity after verification changes and relies on backend authorization for every operation.
 def _dashboard():
     api = _api()
     try:
@@ -367,157 +323,23 @@ def _dashboard():
         api.close()
 
 
-@app.callback()
-def root(ctx: typer.Context, output: str = typer.Option("table", "--output", case_sensitive=False,
-              help="Output format for direct commands: table or json.")):
-    """Open the dashboard when no direct command is supplied."""
-    global OUTPUT_FORMAT
-    if output not in {"table", "json"}:
-        raise typer.BadParameter("Choose table or json for --output.")
-    OUTPUT_FORMAT = output
-    if ctx.invoked_subcommand is None:
-        try:
-            if get_token():
-                _dashboard()
-            else:
-                _guest_then_dashboard()
-        except KeyboardInterrupt:
-            console.print("\n[yellow]Session interrupted.[/yellow]")
-
-
-@auth_app.command("register")
-def auth_register(username: str=typer.Option(...,prompt=True),
-                  password: str=typer.Option(...,prompt=True,hide_input=True,confirmation_prompt=True)):
-    _run(lambda api:api.register(username,password))
-
-
-@auth_app.command("login")
-def auth_login(username: str=typer.Option(...,prompt=True),
-               password: str=typer.Option(...,prompt=True,hide_input=True)):
-    def action(api):
-        result=api.login(username,password); save_token(result["access_token"])
-        return {"user":result["user"],"permissions":result["permissions"],"session":"stored securely"}
-    _run(action)
-
-
-@auth_app.command("status")
-def auth_status(): _run(lambda api:{"identity":api.me(),"permissions":api.permissions()["permissions"]})
-
-
-@auth_app.command("logout")
-def auth_logout():
-    try: _run(lambda api:api.logout())
-    finally: clear_token()
-
-
-@accounts_app.command("create")
-def account_create(yes:bool=typer.Option(False,"--yes")):
-    if yes or Confirm.ask("Create an account?",default=False): _run(lambda api:api.create_account(), "account:create")
-
-
-@accounts_app.command("list")
-def account_list(): _run(lambda api:api.list_user_accounts(), "account:read")
-
-
-@accounts_app.command("get")
-def account_get(account_id:int): _run(lambda api:api.get_account(account_id), "account:read")
-
-
-@transfers_app.command("create")
-def transfer_create(sender:int=typer.Option(...),receiver:int=typer.Option(...),
-                    asset:str=typer.Option(...),amount:str=typer.Option(...),
-                    reference:str=typer.Option(...),yes:bool=typer.Option(False,"--yes")):
-    def action(api):
-        _show({"sender":sender,"receiver":receiver,"asset":asset.upper(),"amount":amount,"reference":reference},"Transfer review")
-        if not yes and not Confirm.ask("Submit this transfer?",default=False):
-            return {"cancelled":True,"reference":reference}
-        return api.transfer(sender,receiver,asset,amount,reference)
-    _run(action, "transfer:create")
-
-
-@transfers_app.command("list")
-def transfer_list(limit:int=typer.Option(100,min=1,max=500)): _run(lambda api:api.list_transactions(limit), "transaction:read")
-
-
-@transfers_app.command("get")
-def transfer_get(reference:str): _run(lambda api:api.get_transfer(reference), "transaction:read")
-
-
-@transfers_app.command("inspect")
-def transfer_inspect(reference: str):
-    """Inspect a transaction together with its participant-visible ledger postings."""
-    _run(lambda api: api.get_transfer(reference), "transaction:read")
-
-
-@assets_app.command("list")
-def asset_list():
-    """List publicly discoverable registered assets."""
-    _run(lambda api: api.list_assets())
-
-
-@assets_app.command("get")
-def asset_get(symbol: str):
-    """Retrieve a publicly discoverable asset by symbol."""
-    _run(lambda api: api.get_asset(symbol))
-
-
-@balances_app.command("get")
-def balance_get(account_id:int): _run(lambda api:api.balances(account_id), "balance:read")
-
-
-@admin_assets.command("register")
-def admin_asset_register(symbol:str,name:str,decimals:int=typer.Option(...,min=0,max=18),
-                          yes:bool=typer.Option(False,"--yes")):
-    if yes or Confirm.ask(f"Register {symbol.upper()}?",default=False):
-        _run(lambda api:api.register_asset(symbol,name,decimals), "asset:create")
-
-
-@admin_assets.command("activate")
-def admin_asset_activate(symbol: str, yes: bool = typer.Option(False, "--yes")):
-    if yes or Confirm.ask("Activate " + symbol.upper() + "?", default=False):
-        _run(lambda api: api.set_asset_active(symbol, True), "asset:activate")
-
-
-@admin_assets.command("deactivate")
-def admin_asset_deactivate(symbol: str, yes: bool = typer.Option(False, "--yes")):
-    if yes or Confirm.ask("Deactivate " + symbol.upper() + "?", default=False):
-        _run(lambda api: api.set_asset_active(symbol, False), "asset:deactivate")
-
-
-@admin_users.command("list")
-def admin_users_list(): _run(lambda api:api.list_users(), "user:read")
-
-
-@admin_users.command("verify")
-def admin_user_verify(user_id: int, verified: bool=typer.Option(True,"--verified/--unverified"),
-                      yes: bool=typer.Option(False,"--yes")):
-    if yes or Confirm.ask(f"Set user {user_id} verified={verified}?",default=False):
-        _run(lambda api:api.verify_user(user_id,verified), "user:verify")
-
-
-@admin_users.command("set-password")
-def admin_user_password(user_id:int,password:str=typer.Option(...,prompt=True,hide_input=True,confirmation_prompt=True)):
-    _run(lambda api:api.set_user_password(user_id,password), "user:credentials")
-
-
-@admin_app.command("audit-logs")
-def admin_audit_logs(limit:int=typer.Option(100,min=1,max=500)): _run(lambda api:api.audit_logs(limit), "audit:read")
-
-
-@system_app.command("health")
-def system_health(): _run(lambda api:api.health())
-
-
-@system_app.command("version")
-def system_version(): _show({"cli_version":"1.0.0"},"NKChain CLI")
-
-
-@admin_app.command('reverse-transaction')
-def admin_reverse_transaction(transaction_id: int, reference: str = typer.Option(..., prompt=True),
-                              yes: bool = typer.Option(False, "--yes")):
-    if yes or Confirm.ask('Post a compensating reversal?', default=False):
-        _run(lambda api: api.reverse_transaction(transaction_id, reference), "transaction:reverse")
+# Starts the interactive-only terminal application, selecting the guest or authenticated entry point from the stored session. It rejects legacy direct-command arguments so the supported interface remains unambiguous.
+def main():
+    """Start the interactive dashboard and reject removed command syntax."""
+    if len(sys.argv) > 1:
+        console.print(
+            "[red]NKChain now supports interactive mode only. "
+            "Run 'nkchain' or 'python -m client.main' without arguments.[/red]"
+        )
+        raise SystemExit(2)
+    try:
+        if get_token():
+            _dashboard()
+        else:
+            _guest_then_dashboard()
+    except KeyboardInterrupt:
+        console.print("\n[yellow]Session interrupted.[/yellow]")
 
 
 if __name__ == "__main__":
-    app()
+    main()

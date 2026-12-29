@@ -94,6 +94,7 @@ nkchain/
 |   |-- session.py
 |
 |-- docs/
+|   |-- architecture.md
 |   |-- README.md
 |   |-- NKCHAIN_MANUAL.md
 |   |-- database-migration-runbook.md
@@ -131,7 +132,7 @@ nkchain/
     |-- test_assets.py
     |-- test_auth_assets.py
     |-- test_cli.py
-    |-- test_hybrid_auth_admin.py
+    |-- test_auth_admin_workflows.py
     |-- test_initialization.py
     |-- test_ledger.py
     |-- test_transfers.py
@@ -143,6 +144,8 @@ Notes
 - app/ is the authoritative backend; client/ is an HTTP-only consumer.
 - Alembic owns schema evolution; application startup does not create tables.
 - tests/ requires an isolated PostgreSQL database named nkchain_test.
+- The terminal client is one Rich interactive interface; direct commands are not supported.
+- docs/architecture.md contains the current editable system and CLI-flow diagrams.
 - scripts/test_legacy_migration.py requires a separate empty database ending
   in nkchain_legacy_test.
-- Diagram images/ are retained unchanged; refresh them separately.
+- Older Diagram images/ JPEGs are historical references; docs/architecture.md is the current architecture source.

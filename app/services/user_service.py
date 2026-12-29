@@ -11,6 +11,7 @@ from app.core.security import hash_password
 from app.models.user import User
 
 
+# Normalizes the username, hashes the password, adds the user and flushes to obtain its ID without committing. This keeps credential handling and identity creation reusable while the caller controls transaction atomicity.
 def create_user(db: Session, username: str, password: str) -> User:
     # Hash before persistence so credentials are never stored or logged in plaintext.
     user = User(username=username.strip(), password_hash=hash_password(password))
@@ -19,5 +20,6 @@ def create_user(db: Session, username: str, password: str) -> User:
     return user
 
 
+# Returns users in stable primary-key order for the administrator user-management workflow. Authorization is enforced by the API route before this service is called.
 def get_users(db: Session) -> list[User]:
     return db.query(User).order_by(User.id.asc()).all()

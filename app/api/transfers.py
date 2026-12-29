@@ -22,6 +22,7 @@ from app.services.ledger_service import reverse_transaction
 router = APIRouter(prefix="/transfers", tags=["Transfers"])
 
 
+# Finds a transaction only when one of its ledger accounts belongs to the requesting user. This participant-scoped lookup prevents transaction references from becoming an information-disclosure path.
 def _visible_transaction(db: Session, reference: str, user: User):
     row = (db.query(LedgerTransaction)
            .join(LedgerEntry, LedgerEntry.transaction_id == LedgerTransaction.id)
@@ -34,6 +35,7 @@ def _visible_transaction(db: Session, reference: str, user: User):
 
 
 @router.post("/", response_model=TransferResponse)
+# Verifies sender ownership, delegates transfer invariants and ledger postings to the service, then commits the transaction. It translates idempotency conflicts and validation failures into HTTP responses while preserving atomic rollback.
 def create_transfer_endpoint(payload: TransferCreate, db: Session = Depends(get_db),
                              user: User = Depends(require_verified_user)):
     sender = db.query(Account).filter(Account.id == payload.sender_account_id).first()
@@ -58,6 +60,7 @@ def create_transfer_endpoint(payload: TransferCreate, db: Session = Depends(get_
 
 
 @router.get("/")
+# Lists distinct transactions visible through the authenticated user's accounts, newest first. Scoping through ledger participation prevents users from browsing unrelated transaction history.
 def list_transactions(limit: int = Query(default=100, ge=1, le=500),
                       db: Session = Depends(get_db),
                       user: User = Depends(require_verified_user)):
@@ -73,6 +76,7 @@ def list_transactions(limit: int = Query(default=100, ge=1, le=500),
 
 
 @router.get("/{reference}")
+# Returns a transaction header and its ordered ledger postings only after participant authorization. It hides internal system-account IDs and serializes exact decimal values as strings to avoid precision loss.
 def get_transfer(reference: str, db: Session = Depends(get_db),
                  user: User = Depends(require_verified_user)):
     row = _visible_transaction(db, reference, user)
@@ -111,6 +115,7 @@ def get_transfer(reference: str, db: Session = Depends(get_db),
 
 
 @router.post("/{transaction_id}/reverse", response_model=TransferResponse)
+# Runs an administrator-authorized compensating reversal and records its audit event in the same commit. It checks for an existing matching audit record so retries do not duplicate the audit trail.
 def reverse_transfer_endpoint(transaction_id: int, payload: ReversalCreate,
                               db: Session = Depends(get_db),
                               admin: User = Depends(require_verified_admin)):

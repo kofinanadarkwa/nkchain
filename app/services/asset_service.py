@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from app.models.asset import Asset
 
 
+# Validates and normalizes asset metadata, creates an active registry record and flushes without committing. Centralizing symbol and precision rules ensures every posting path uses the same asset definition.
 def register_asset(db: Session, symbol: str, name: str, decimal_places: int) -> Asset:
     if not symbol or not symbol.strip():
         raise ValueError("Asset symbol cannot be empty.")
@@ -44,6 +45,7 @@ def register_asset(db: Session, symbol: str, name: str, decimal_places: int) -> 
     return asset
 
 
+# Normalizes a symbol and resolves it even when inactive. Historical ledger inspection needs to keep recognizing an asset after administrators disable it.
 def get_asset_by_symbol(db: Session, symbol: str) -> Asset:
     if not symbol or not symbol.strip():
         raise ValueError("Asset symbol cannot be empty.")
@@ -54,6 +56,7 @@ def get_asset_by_symbol(db: Session, symbol: str) -> Asset:
     return asset
 
 
+# Resolves an asset and rejects it when inactive. New financial postings use this method so disabled assets cannot be used for new transfers.
 def get_active_asset(db: Session, symbol: str) -> Asset:
     asset = get_asset_by_symbol(db, symbol)
     if not asset.is_active:
@@ -61,6 +64,7 @@ def get_active_asset(db: Session, symbol: str) -> Asset:
     return asset
 
 
+# Changes an asset's activation flag and flushes the update without committing. The API can combine the state change with its audit event in one transaction.
 def set_asset_active(db: Session, symbol: str, is_active: bool) -> Asset:
     asset = get_asset_by_symbol(db, symbol)
     asset.is_active = is_active
@@ -68,10 +72,12 @@ def set_asset_active(db: Session, symbol: str, is_active: bool) -> Asset:
     return asset
 
 
+# Returns all registered assets in symbol order. Stable ordering makes asset discovery predictable for API and CLI clients.
 def list_assets(db: Session) -> list[Asset]:
     return list(db.scalars(select(Asset).order_by(Asset.symbol)).all())
 
 
+# Checks that an amount is a finite, positive Decimal within both the database numeric capacity and the asset's configured fractional precision. This prevents binary-float errors, silent rounding and unsupported precision from entering the ledger.
 def validate_asset_amount(asset: Asset, amount: Decimal) -> None:
     if not isinstance(amount, Decimal):
         raise ValueError("Asset amounts must use Decimal.")

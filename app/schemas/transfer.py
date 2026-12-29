@@ -15,6 +15,7 @@ from decimal import Decimal
 from pydantic import BaseModel, Field, field_validator
 
 
+# Validates the sender, receiver, asset, positive Decimal amount and caller-provided idempotency reference. A stable reference is required so clients can safely retry a request after network uncertainty.
 class TransferCreate(BaseModel):
     sender_account_id: int = Field(gt=0)
     receiver_account_id: int = Field(gt=0)
@@ -24,6 +25,7 @@ class TransferCreate(BaseModel):
 
     @field_validator("reference")
     @classmethod
+    # Trims whitespace and rejects a reference that becomes empty. Canonicalizing the key avoids treating visually identical references as separate operations.
     def normalize_reference(cls, value: str) -> str:
         value = value.strip()
         if not value:
@@ -31,6 +33,7 @@ class TransferCreate(BaseModel):
         return value
 
 
+# Defines the stable result returned for a posted or reversed transaction, including its lineage when it is a reversal.
 class TransferResponse(BaseModel):
     transaction_id: int
     reference: str
@@ -38,6 +41,7 @@ class TransferResponse(BaseModel):
     reversal_of_id: int | None = None
 
 
+# Validates the caller-supplied unique reference for a compensating transaction. Requiring a separate reference makes the reversal independently traceable and retryable.
 class ReversalCreate(BaseModel):
     reference: str = Field(min_length=1, max_length=100)
 

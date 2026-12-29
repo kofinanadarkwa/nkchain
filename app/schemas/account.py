@@ -7,12 +7,14 @@
 from pydantic import BaseModel, ConfigDict, Field
 
 
+# Validates an account-creation request. The optional user_id exists only for older clients; the API derives actual ownership from the authenticated user.
 class AccountCreate(BaseModel):
     # Optional only for compatibility with older clients. The API never trusts
     # this value to choose ownership; if supplied, it must match the caller.
     user_id: int | None = Field(default=None, gt=0)
 
 
+# Defines the safe account fields serialized to API clients. Explicit response fields prevent internal ORM state from leaking.
 class AccountResponse(BaseModel):
     id: int
     user_id: int | None

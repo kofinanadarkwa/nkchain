@@ -14,6 +14,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.database.connection import Base
 
 
+# Stores an attributable record of a privileged operational change, including actor, target, details and timestamp. It complements rather than replaces the financial ledger: audit events explain administrative actions, while ledger entries record monetary movements.
 class AuditLog(Base):
     __tablename__ = "audit_logs"
 

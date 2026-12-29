@@ -19,15 +19,18 @@ from app.core.security import hash_password
 router = APIRouter(prefix="/users", tags=["Users"])
 
 
+# Defines the request contract for changing a user's verification status. A typed boolean prevents ambiguous status values from entering a privileged workflow.
 class VerificationUpdate(BaseModel):
     is_verified: bool
 
 
+# Validates the new password length before an administrator can provision it. Strong minimum length is part of the account-credential security boundary.
 class PasswordResetRequest(BaseModel):
     password: str = Field(min_length=12, max_length=128)
 
 
 @router.post("/", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
+# Creates a user through the domain service and commits the result. The service owns user-creation rules while this endpoint translates uniqueness conflicts into HTTP 409.
 def create_user_endpoint(user_data: UserCreate, db: Session = Depends(get_db)):
     try:
         user = create_user_service(db, user_data.username, user_data.password)
@@ -40,11 +43,13 @@ def create_user_endpoint(user_data: UserCreate, db: Session = Depends(get_db)):
 
 
 @router.get("/", response_model=list[UserResponse])
+# Returns the user directory only to a verified administrator. The dependency ensures ordinary users cannot enumerate account identities.
 def list_users(db: Session = Depends(get_db), admin: User = Depends(require_verified_admin)):
     return get_users(db=db)
 
 
 @router.patch("/{user_id}/verification", response_model=UserResponse)
+# Changes a user's verification state and records the administrator action in one transaction. Preventing self-unverification avoids accidental loss of the acting administrator's access.
 def update_verification(user_id: int, payload: VerificationUpdate,
                         db: Session = Depends(get_db),
                         admin: User = Depends(require_verified_admin)):
@@ -63,6 +68,7 @@ def update_verification(user_id: int, payload: VerificationUpdate,
 
 
 @router.patch("/{user_id}/password", response_model=UserResponse)
+# Hashes a replacement password, increments token_version to invalidate existing sessions, and records the action. These operations are committed together so a credential change cannot leave old sessions valid.
 def provision_user_password(user_id: int, payload: PasswordResetRequest,
                             db: Session = Depends(get_db),
                             admin: User = Depends(require_verified_admin)):

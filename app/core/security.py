@@ -27,6 +27,7 @@ _bearer = HTTPBearer(auto_error=False)
 _ALGORITHM = "HS256"
 
 
+# Loads the JWT signing secret from the environment and rejects missing or weak configuration. Failing closed prevents the application from issuing tokens with a predictable key.
 def _secret() -> str:
     secret = os.getenv("JWT_SECRET_KEY")
     if not secret or len(secret) < 32:
@@ -34,14 +35,17 @@ def _secret() -> str:
     return secret
 
 
+# Hashes a plaintext password using the configured password-hashing algorithm. Only the hash is stored, limiting the damage if credential data is exposed.
 def hash_password(password: str) -> str:
     return _password_hash.hash(password)
 
 
+# Checks a supplied password against its stored hash without storing or comparing plaintext credentials. Login depends on this safe verification step.
 def verify_password(password: str, password_hash: str | None) -> bool:
     return bool(password_hash) and _password_hash.verify(password, password_hash)
 
 
+# Creates a signed, time-limited JWT containing the user ID, unique session ID and token version. The token identifies a session; database checks still determine whether that session remains valid.
 def create_access_token(user: User) -> str:
     now = datetime.now(timezone.utc)
     payload = {
@@ -55,6 +59,7 @@ def create_access_token(user: User) -> str:
     return jwt.encode(payload, _secret(), algorithm=_ALGORITHM)
 
 
+# Verifies the JWT signature, algorithm and expiry, converting token failures into a uniform 401 response. This prevents malformed or expired tokens from reaching protected routes.
 def decode_access_token(token: str) -> dict:
     try:
         return jwt.decode(token, _secret(), algorithms=[_ALGORITHM])
@@ -66,6 +71,7 @@ def decode_access_token(token: str) -> dict:
         ) from exc
 
 
+# Extracts and validates a Bearer token from the request before returning its claims. It is the shared authentication dependency for downstream authorization checks.
 def get_token_payload(
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
 ) -> dict:
@@ -81,6 +87,7 @@ def get_token_payload(
     return payload
 
 
+# Resolves the token subject to a database user and rejects revoked or outdated sessions. Looking up current database state prevents stale JWT role or credential claims from remaining authoritative.
 def get_current_user(
     payload: dict = Depends(get_token_payload),
     db: Session = Depends(get_db),
@@ -106,12 +113,14 @@ def get_current_user(
     return user
 
 
+# Blocks unverified accounts from customer operations after authentication. Verification is enforced server-side rather than relying on hidden CLI menu options.
 def require_verified_user(user: User = Depends(get_current_user)) -> User:
     if not user.is_verified:
         raise HTTPException(status_code=403, detail="Your NKChain account is awaiting verification")
     return user
 
 
+# Requires both verified status and the ADMIN role. This dependency is the authorization boundary for privileged registry, audit and reversal operations.
 def require_verified_admin(user: User = Depends(require_verified_user)) -> User:
     if user.role != "ADMIN":
         raise HTTPException(status_code=403, detail="A verified administrator is required")

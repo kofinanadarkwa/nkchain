@@ -18,6 +18,7 @@ branch_labels = None
 depends_on = None
 
 
+# Creates the audit-log and revoked-token structures when absent, using schema introspection to support both fresh and upgraded installations. These tables separate operational accountability and session revocation from financial postings.
 def upgrade():
     bind = op.get_bind()
     inspector = inspect(bind)
@@ -52,6 +53,7 @@ def upgrade():
         op.create_index("ix_revoked_tokens_expires_at", "revoked_tokens", ["expires_at"])
 
 
+# Removes or reverts the structures introduced by this revision where safe. The downgrade path must not erase unrelated ledger or customer records.
 def downgrade():
     # Retain security and audit history during downgrade. Removing it could
     # erase evidence or make previously revoked tokens usable again.

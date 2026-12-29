@@ -20,6 +20,7 @@ from app.models.account import Account
 from app.models.user import User
 
 
+# Verifies that the customer exists, creates a USER account and flushes it to obtain its database ID without committing. Keeping this rule in a service makes account creation reusable and leaves atomic transaction ownership with the caller.
 def create_account(db: Session, user_id: int) -> Account:
     """
     Creates a new customer account.
@@ -54,6 +55,7 @@ def create_account(db: Session, user_id: int) -> Account:
     return account
 
 
+# Loads one account by its primary key and raises a domain-level error when it does not exist. It centralizes lookup behavior without embedding HTTP response policy in the service.
 def get_account(db: Session, account_id: int) -> Account:
     """
     Retrieves an account using its unique database ID.
@@ -74,6 +76,7 @@ def get_account(db: Session, account_id: int) -> Account:
 
 
 
+# Verifies the user exists and returns that user's USER accounts in stable ID order. It supports multiple accounts per customer and returns an empty list when the customer has none.
 def get_user_accounts(db: Session, user_id: int) -> list[Account]:
     """
     Retrieves all customer accounts belonging to a user.

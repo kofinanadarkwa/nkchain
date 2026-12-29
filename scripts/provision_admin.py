@@ -20,6 +20,7 @@ from app.database.connection import SessionLocal
 from app.models.user import User
 
 
+# Creates or elevates the selected user to a verified administrator, hashes the supplied password and increments token_version so existing sessions become invalid. This trusted local path avoids exposing privilege elevation through public registration.
 def provision_admin(db: Session, username: str, password: str) -> User:
     """Create or elevate an administrator and invalidate every prior session."""
     user = db.query(User).filter(User.username == username).with_for_update().first()
@@ -34,6 +35,7 @@ def provision_admin(db: Session, username: str, password: str) -> User:
     return user
 
 
+# Collects operator-approved administrator credentials, opens a database session and invokes provision_admin with commit/rollback handling. It provides a controlled operational entry point for bootstrapping or recovering administrative access.
 def main() -> None:
     username = input("Administrator username: ").strip()
     if not username:

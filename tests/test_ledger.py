@@ -38,6 +38,7 @@ from app.database.initialization import initialize_system_accounts
 from app.database.test_connection import TestSessionLocal
 
 
+# Registers a dedicated test asset so ledger scenarios exercise the same asset-registry rules as production.
 def create_test_asset(db):
     """
     Register USDT for the test.
@@ -58,6 +59,7 @@ def create_test_asset(db):
     return asset
 
 
+# Creates test users and their customer accounts for multi-party ledger scenarios.
 def create_user_accounts(db, *usernames):
     """
     Create users and their corresponding USER accounts.
@@ -88,6 +90,7 @@ def create_user_accounts(db, *usernames):
     return accounts
 
 
+# Prepares a funded account using the system funding workflow so subsequent transfer tests have deterministic balances.
 def prepare_funding(db):
     """
     Ensure the EXTERNAL_FUNDING system account exists.
@@ -99,6 +102,7 @@ def prepare_funding(db):
     initialize_system_accounts(db)
 
 
+# Verifies a transfer produces equal debit and credit postings for the asset.
 def test_create_balanced_transfer(db):
     create_test_asset(db)
 
@@ -147,6 +151,7 @@ def test_create_balanced_transfer(db):
     assert total_debits == total_credits
 
 
+# Verifies the ledger rejects a zero-value transfer because it is not a valid monetary movement.
 def test_transfer_rejects_zero_amount(db):
     create_test_asset(db)
 
@@ -167,6 +172,7 @@ def test_transfer_rejects_zero_amount(db):
         )
 
 
+# Verifies negative transfer quantities cannot create inverted or misleading postings.
 def test_transfer_rejects_negative_amount(db):
     create_test_asset(db)
 
@@ -187,6 +193,7 @@ def test_transfer_rejects_negative_amount(db):
         )
 
 
+# Verifies a failed financial operation leaves no partial transaction or ledger entries after rollback.
 def test_failed_transaction_is_rolled_back(db):
     create_test_asset(db)
 
@@ -235,6 +242,7 @@ def test_failed_transaction_is_rolled_back(db):
     assert transaction is None
 
 
+# Verifies account balances are derived from aggregate debit and credit postings rather than a mutable stored balance.
 def test_account_balance_from_ledger(db):
     create_test_asset(db)
 
@@ -252,6 +260,7 @@ def test_account_balance_from_ledger(db):
     assert balance == Decimal("0")
 
 
+# Verifies external funding creates balanced customer and system-account postings.
 def test_fund_account(db):
     create_test_asset(db)
 
@@ -281,6 +290,7 @@ def test_fund_account(db):
     assert balance == Decimal("1000")
 
 
+# Verifies a transfer cannot reduce a sender's ledger-derived balance below zero.
 def test_transfer_rejects_insufficient_funds(db):
     create_test_asset(db)
 
@@ -304,6 +314,7 @@ def test_transfer_rejects_insufficient_funds(db):
         )
 
 
+# Verifies valid transfers succeed while a subsequent spend exceeding the remaining balance is rejected.
 def test_transfer_succeeds_with_sufficient_funds_and_rejects_overdraw(db):
     create_test_asset(db)
 
@@ -364,6 +375,7 @@ def test_transfer_succeeds_with_sufficient_funds_and_rejects_overdraw(db):
         )
 
 
+# Verifies successful ledger posting records the transaction as completed.
 def test_transaction_status_is_set_to_completed(db):
     create_test_asset(db)
 
@@ -387,6 +399,7 @@ def test_transaction_status_is_set_to_completed(db):
     assert transaction.status == "COMPLETED"
 
 
+# Verifies transaction references are unique and cannot create duplicate financial events.
 def test_duplicate_reference_raises_integrity_error(db):
     create_test_asset(db)
 
@@ -421,6 +434,7 @@ def test_duplicate_reference_raises_integrity_error(db):
     db.rollback()
 
 
+# Verifies each asset balances independently, preventing unlike assets from offsetting an accounting imbalance.
 def test_transaction_cannot_balance_by_netting_different_assets(db):
     """
     A transaction must balance each asset independently; USD-equivalent
@@ -466,6 +480,7 @@ def test_transaction_cannot_balance_by_netting_different_assets(db):
 
 
 
+# Verifies reversal writes equal-and-opposite entries in a new transaction while preserving original ledger evidence.
 def test_reversal_posts_compensating_entries_without_mutating_original(db):
     create_test_asset(db)
     sender, receiver = create_user_accounts(db, "reversal_sender", "reversal_receiver")
@@ -511,6 +526,7 @@ def test_reversal_posts_compensating_entries_without_mutating_original(db):
     assert retry.id == reversal.id
 
 
+# Verifies reversal cannot remove funds that are no longer available in the affected customer account.
 def test_reversal_rejects_when_recipient_has_spent_the_funds(db):
     create_test_asset(db)
     sender, receiver, third_party = create_user_accounts(
@@ -535,6 +551,7 @@ def test_reversal_rejects_when_recipient_has_spent_the_funds(db):
 
 
 
+# Runs overlapping transfers against one sender and verifies row locking prevents concurrent overspending.
 def test_concurrent_transfers_cannot_overspend_same_account(db):
     create_test_asset(db)
     sender, receiver_one, receiver_two = create_user_accounts(
@@ -546,6 +563,7 @@ def test_concurrent_transfers_cannot_overspend_same_account(db):
 
     barrier = Barrier(2)
 
+    # Executes one competing transfer in the concurrency test and reports whether it succeeded or was rejected.
     def attempt(receiver_id: int, reference: str) -> str:
         session = TestSessionLocal()
         try:

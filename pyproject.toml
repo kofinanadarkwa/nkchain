@@ -17,7 +17,7 @@ packages = ["app", "app.api", "app.core", "app.database", "app.models", "app.mod
 dependencies = {file = ["requirements.txt"]}
 
 [project.scripts]
-nkchain = "client.main:app"
+nkchain = "client.main:main"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -20,6 +20,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.database.connection import Base
 
 
+# Defines the allowed lifecycle labels for a ledger transaction. Restricting the vocabulary keeps transaction state consistent across services, APIs and database constraints.
 class TransactionStatus(StrEnum):
     """Lifecycle states for a financial event."""
 
@@ -28,6 +29,7 @@ class TransactionStatus(StrEnum):
     FAILED = "FAILED"
 
 
+# Groups the debit and credit postings for one financial event under a unique reference. Its request fingerprint supports safe retries, while its reversal link preserves correction lineage without rewriting the original transaction.
 class LedgerTransaction(Base):
     __tablename__ = "ledger_transactions"
 

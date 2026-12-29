@@ -1,89 +1,15 @@
 # NKCHAIN FILE SUMMARY
-# Purpose: Interactive and direct CLI behavior tests.
-# Why this file matters: protects user-facing navigation and command behavior without moving backend authority into the terminal.
+# Purpose: Interactive CLI behavior tests.
+# Why this file matters: protects guided navigation and user-facing workflows without moving backend authority into the terminal.
 # Keep this module within its layer; cross-layer policy belongs at the owning boundary.
 
-"""Smoke tests for the interactive/direct hybrid terminal entry point."""
-import json
+"""Regression tests for the Rich interactive terminal entry point."""
 import pytest
 
-from typer.testing import CliRunner
-
 import client.main as cli
-from client.main import app
-
-runner = CliRunner()
 
 
-def test_cli_help_lists_command_groups():
-    result = runner.invoke(app, ["--help"])
-    assert result.exit_code == 0
-    assert "accounts" in result.stdout
-    assert "transfers" in result.stdout
-    assert "admin" in result.stdout
-
-
-def test_cli_system_version_supports_json_output():
-    result = runner.invoke(app, ["--output", "json", "system", "version"])
-    assert result.exit_code == 0
-    assert json.loads(result.stdout)["cli_version"] == "1.0.0"
-
-
-def test_direct_command_stops_before_action_without_required_permission(monkeypatch):
-    calls = {"permissions": 0, "create": 0}
-
-    class FakeClient:
-        def __init__(self, token=None):
-            pass
-
-        def permissions(self):
-            calls["permissions"] += 1
-            return {"permissions": ["account:read"]}
-
-        def create_account(self):
-            calls["create"] += 1
-
-        def close(self):
-            pass
-
-    monkeypatch.setattr(cli, "NKChainClient", FakeClient)
-    monkeypatch.setattr(cli, "get_token", lambda: "valid-session-token")
-
-    result = runner.invoke(app, ["accounts", "create", "--yes"])
-
-    assert result.exit_code == 1
-    assert "Permission required: account:create" in result.output
-    assert calls == {"permissions": 1, "create": 0}
-
-
-def test_direct_command_runs_when_session_has_required_permission(monkeypatch):
-    calls = {"create": 0}
-
-    class FakeClient:
-        def __init__(self, token=None):
-            pass
-
-        def permissions(self):
-            return {"permissions": ["account:create"]}
-
-        def create_account(self):
-            calls["create"] += 1
-            return {"id": 8}
-
-        def close(self):
-            pass
-
-    monkeypatch.setattr(cli, "NKChainClient", FakeClient)
-    monkeypatch.setattr(cli, "get_token", lambda: "valid-session-token")
-
-    result = runner.invoke(app, ["--output", "json", "accounts", "create", "--yes"])
-
-    assert result.exit_code == 0
-    assert calls["create"] == 1
-    assert json.loads(result.stdout)["id"] == 8
-
-
-
+# Verifies the interactive menu presents choices in the intended readable vertical layout.
 def test_interactive_menu_renders_choices_vertically(monkeypatch):
     """Every interactive choice is rendered as its own Rich table row."""
     from io import StringIO
@@ -120,10 +46,12 @@ def test_interactive_menu_renders_choices_vertically(monkeypatch):
     assert len(first_option_line) - len(first_option_line.lstrip()) > 10
 
 
+# Verifies invalid menu input is rejected and the user is prompted again rather than dispatching an unknown action.
 def test_interactive_menu_reprompts_for_invalid_choice(monkeypatch):
     """Invalid input is rejected without adding choices/defaults to the prompt."""
     prompts = []
 
+    # Supplies deterministic menu input for the test without requiring an interactive terminal.
     def fake_prompt(prompt, **kwargs):
         prompts.append(prompt)
         return "invalid" if len(prompts) == 1 else "1"
@@ -137,6 +65,7 @@ def test_interactive_menu_reprompts_for_invalid_choice(monkeypatch):
 
 
 
+# Verifies the guest home menu remains visible while the guest flow processes multiple selections.
 def test_guest_home_menu_is_rendered_once(monkeypatch):
     """The unauthenticated welcome menu remains visible across selections."""
     from io import StringIO
@@ -147,10 +76,13 @@ def test_guest_home_menu_is_rendered_once(monkeypatch):
     choices = iter(["3", "0"])
     monkeypatch.setattr(cli.Prompt, "ask", lambda *args, **kwargs: next(choices))
 
+    # Acts as a deterministic stand-in for NKChainClient so dashboard navigation can be tested without network calls or a running backend.
     class FakeClient:
+        # Returns a successful fake liveness response so the guest-flow test can focus on menu behavior.
         def health(self):
             return {"status": "ok"}
 
+        # Provides a no-op cleanup method matching the real client interface.
         def close(self):
             pass
 
@@ -163,6 +95,7 @@ def test_guest_home_menu_is_rendered_once(monkeypatch):
     assert "Balances are derived from double-entry ledger postings" in rendered
 
 
+# Verifies an unverified user's dashboard does not unnecessarily redraw its home menu after every operation.
 def test_unverified_dashboard_home_menu_is_rendered_once(monkeypatch):
     """Profile and asset discovery do not redraw the pending-verification menu."""
     from io import StringIO
@@ -174,10 +107,13 @@ def test_unverified_dashboard_home_menu_is_rendered_once(monkeypatch):
     monkeypatch.setattr(cli.Prompt, "ask", lambda *args, **kwargs: next(choices))
     monkeypatch.setattr(cli, "clear_token", lambda: None)
 
+    # Acts as a deterministic stand-in for NKChainClient so dashboard navigation can be tested without network calls or a running backend.
     class FakeClient:
+        # Initializes the test double with the state needed by this dashboard scenario, avoiding a real HTTP client.
         def __init__(self, token=None):
             pass
 
+        # Returns the test profile or next verification state expected by the dashboard scenario.
         def me(self):
             return {
                 "id": 3,
@@ -187,15 +123,19 @@ def test_unverified_dashboard_home_menu_is_rendered_once(monkeypatch):
                 "is_admin": False,
             }
 
+        # Returns the scenario's permission set so the test can verify role-appropriate menu options.
         def permissions(self):
             return {"permissions": ["profile:read"]}
 
+        # Returns a controlled asset list for the asset-discovery menu path.
         def list_assets(self):
             return [{"symbol": "SMOKE"}]
 
+        # Records or simulates a successful logout without making a network request.
         def logout(self):
             return None
 
+        # Provides a no-op cleanup method matching the real client interface.
         def close(self):
             pass
 
@@ -211,6 +151,7 @@ def test_unverified_dashboard_home_menu_is_rendered_once(monkeypatch):
     assert "SMOKE" in rendered
 
 
+# Verifies the dashboard refreshes its options when the backend reports that the user's verification state has changed.
 def test_unverified_dashboard_rerenders_when_verification_changes(monkeypatch):
     """A refreshed verification change rebuilds the menu with new permissions."""
     from io import StringIO
@@ -222,10 +163,13 @@ def test_unverified_dashboard_rerenders_when_verification_changes(monkeypatch):
     monkeypatch.setattr(cli.Prompt, "ask", lambda *args, **kwargs: next(choices))
     monkeypatch.setattr(cli, "clear_token", lambda: None)
 
+    # Acts as a deterministic stand-in for NKChainClient so dashboard navigation can be tested without network calls or a running backend.
     class FakeClient:
+        # Initializes the test double with the state needed by this dashboard scenario, avoiding a real HTTP client.
         def __init__(self, token=None):
             self.me_calls = 0
 
+        # Returns the test profile or next verification state expected by the dashboard scenario.
         def me(self):
             self.me_calls += 1
             return {
@@ -236,12 +180,15 @@ def test_unverified_dashboard_rerenders_when_verification_changes(monkeypatch):
                 "is_admin": False,
             }
 
+        # Returns the scenario's permission set so the test can verify role-appropriate menu options.
         def permissions(self):
             return {"permissions": ["profile:read", "account:read"]}
 
+        # Records or simulates a successful logout without making a network request.
         def logout(self):
             return None
 
+        # Provides a no-op cleanup method matching the real client interface.
         def close(self):
             pass
 
@@ -261,6 +208,7 @@ def test_unverified_dashboard_rerenders_when_verification_changes(monkeypatch):
     ("role", "is_admin"),
     [("CUSTOMER", False), ("ADMIN", True)],
 )
+# Verifies verified customer and administrator dashboards render their home menu once while exposing only permission-appropriate modules.
 def test_verified_dashboard_home_menu_is_rendered_once(monkeypatch, role, is_admin):
     """Verified customer/admin home menus stay visible while actions run."""
     from io import StringIO
@@ -273,10 +221,13 @@ def test_verified_dashboard_home_menu_is_rendered_once(monkeypatch, role, is_adm
     monkeypatch.setattr(cli.Prompt, "ask", lambda *args, **kwargs: next(choices))
     monkeypatch.setattr(cli, "clear_token", lambda: None)
 
+    # Acts as a deterministic stand-in for NKChainClient so dashboard navigation can be tested without network calls or a running backend.
     class FakeClient:
+        # Initializes the test double with the state needed by this dashboard scenario, avoiding a real HTTP client.
         def __init__(self, token=None):
             pass
 
+        # Returns the test profile or next verification state expected by the dashboard scenario.
         def me(self):
             return {
                 "id": 2,
@@ -286,6 +237,7 @@ def test_verified_dashboard_home_menu_is_rendered_once(monkeypatch, role, is_adm
                 "is_admin": is_admin,
             }
 
+        # Returns the scenario's permission set so the test can verify role-appropriate menu options.
         def permissions(self):
             permissions = [
                 "account:read",
@@ -302,12 +254,15 @@ def test_verified_dashboard_home_menu_is_rendered_once(monkeypatch, role, is_adm
                 ])
             return {"permissions": permissions}
 
+        # Returns a controlled asset list for the asset-discovery menu path.
         def list_assets(self):
             return [{"symbol": "SMOKE"}]
 
+        # Records or simulates a successful logout without making a network request.
         def logout(self):
             return None
 
+        # Provides a no-op cleanup method matching the real client interface.
         def close(self):
             pass
 
@@ -330,13 +285,13 @@ def test_verified_dashboard_home_menu_is_rendered_once(monkeypatch, role, is_adm
 
 
 
+# Verifies transaction inspection displays individual ledger postings in a readable table.
 def test_transaction_inspection_renders_ledger_postings(monkeypatch):
     from io import StringIO
     from rich.console import Console
 
     output = StringIO()
     monkeypatch.setattr(cli, "console", Console(file=output, width=120))
-    monkeypatch.setattr(cli, "OUTPUT_FORMAT", "table")
 
     cli._show(
         {
@@ -376,8 +331,12 @@ def test_transaction_inspection_renders_ledger_postings(monkeypatch):
 
 
 
-def test_transfers_help_exposes_transaction_inspection():
-    result = runner.invoke(app, ["transfers", "--help"])
-    assert result.exit_code == 0
-    assert "get" in result.stdout
-    assert "inspect" in result.stdout
+
+
+# Verifies the interactive-only entry point rejects legacy direct-command arguments with the documented exit behavior.
+def test_main_rejects_removed_direct_command_arguments(monkeypatch):
+    """Legacy command syntax is rejected instead of silently ignored."""
+    monkeypatch.setattr(cli.sys, "argv", ["nkchain", "accounts", "list"])
+    with pytest.raises(SystemExit) as exc:
+        cli.main()
+    assert exc.value.code == 2

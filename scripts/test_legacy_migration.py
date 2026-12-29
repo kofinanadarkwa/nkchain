@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DATABASE_URL = os.getenv("LEGACY_TEST_DATABASE_URL")
 
 
+# Validates that the supplied database URL points to the explicitly named legacy migration test database. This guard is essential because the harness creates and upgrades schema objects.
 def require_dedicated_database(url: str) -> None:
     database = make_url(url).database or ""
     if not database.endswith("nkchain_legacy_test"):
@@ -29,6 +30,7 @@ def require_dedicated_database(url: str) -> None:
         )
 
 
+# Builds the historical pre-hardening database schema and representative legacy data. It gives the migration test a realistic starting point for verifying compatibility and data preservation.
 def create_legacy_schema(engine) -> None:
     statements = [
         """CREATE TABLE users (
@@ -115,6 +117,7 @@ def create_legacy_schema(engine) -> None:
         """))
 
 
+# Configures Alembic against the isolated legacy test database and applies the migration chain. It tests the actual upgrade path rather than merely inspecting migration source.
 def upgrade_database(url: str) -> None:
     # migrations/env.py reads DATABASE_URL directly from the environment.
     os.environ["DATABASE_URL"] = url
@@ -123,6 +126,7 @@ def upgrade_database(url: str) -> None:
     command.upgrade(config, "head")
 
 
+# Inspects the upgraded schema and preserved records to confirm the migration retained legacy data and installed expected constraints and columns.
 def verify_migration(engine) -> None:
     inspector = inspect(engine)
     expected = {
@@ -210,6 +214,7 @@ def verify_migration(engine) -> None:
         ).scalar_one() == 2
 
 
+# Coordinates database safety checks, legacy schema creation, migration execution and post-upgrade verification. It returns a process status suitable for CI and local validation.
 def main() -> int:
     if not DATABASE_URL:
         raise RuntimeError("Set LEGACY_TEST_DATABASE_URL before running this script.")
