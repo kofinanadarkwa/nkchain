@@ -26,7 +26,7 @@ The client communicates with the backend over HTTP through one HTTPX adapter. It
 - scripts/: trusted local operator utilities and populated-legacy migration verification.
 - tests/: backend, API, CLI, security and client-contract tests.
 - docs/: this manual and database operations documentation.
-- challenges I faced and how I solved them/: historical engineering challenge and resolution notes. Treat them as project history and verify current source before relying on an old workaround.\n- challenges I faced and how I solved them/: historical engineering challenge and resolution notes. Treat them as project history and verify current source before relying on an old workaround.
+- challenges I faced and how I solved them/: historical engineering challenge and resolution notes. Treat them as project history and verify current source before relying on an old workaround.
 - File and Folder structure/: text notes accompanying architecture diagrams.
 - Diagram images/: architecture images; image refresh is maintained separately.
 - screenshots/: captured application/CLI examples.
