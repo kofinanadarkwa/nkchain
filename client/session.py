@@ -12,6 +12,7 @@ _SERVICE = "nkchain-cli"
 _USERNAME = "current-session"
 
 
+# Reads the current CLI bearer token from the operating-system credential manager. Returning None when the store is unavailable allows the CLI to fall back to the guest flow instead of reading plaintext token files.
 def get_token() -> str | None:
     try:
         return keyring.get_password(_SERVICE, _USERNAME)
@@ -19,6 +20,7 @@ def get_token() -> str | None:
         return None
 
 
+# Rejects empty tokens and stores a valid bearer token in the OS credential manager. This avoids persisting session credentials in ordinary project files.
 def save_token(token: str) -> None:
     if not token:
         raise ValueError("Cannot store an empty access token")
@@ -30,6 +32,7 @@ def save_token(token: str) -> None:
         ) from exc
 
 
+# Deletes the stored CLI session token and treats an already-missing token as a successful cleanup. It surfaces other credential-store failures so logout problems are not silently hidden.
 def clear_token() -> None:
     try:
         keyring.delete_password(_SERVICE, _USERNAME)
