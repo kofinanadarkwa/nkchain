@@ -18,6 +18,7 @@ from app.api.admin import router as admin_router
 
 
 @asynccontextmanager
+# Runs startup initialization using the application's configured session factory, commits or rolls back the system-account setup, and closes the session before serving requests. This guarantees required accounting infrastructure exists without silently creating or migrating the schema.
 async def lifespan(app: FastAPI):
     # Schema changes are explicit Alembic operations; startup must not
     # silently mutate a live financial database.
@@ -44,5 +45,6 @@ app.include_router(admin_router)
 
 
 @app.get("/health")
+# Provides a lightweight liveness endpoint for deployment and monitoring systems. It confirms the API process can answer requests without exposing internal configuration.
 def health_check():
     return {"status": "ok"}
