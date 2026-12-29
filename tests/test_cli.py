@@ -9,6 +9,7 @@ import pytest
 import client.main as cli
 
 
+# Verifies the interactive menu presents choices in the intended readable vertical layout.
 def test_interactive_menu_renders_choices_vertically(monkeypatch):
     """Every interactive choice is rendered as its own Rich table row."""
     from io import StringIO
@@ -45,10 +46,12 @@ def test_interactive_menu_renders_choices_vertically(monkeypatch):
     assert len(first_option_line) - len(first_option_line.lstrip()) > 10
 
 
+# Verifies invalid menu input is rejected and the user is prompted again rather than dispatching an unknown action.
 def test_interactive_menu_reprompts_for_invalid_choice(monkeypatch):
     """Invalid input is rejected without adding choices/defaults to the prompt."""
     prompts = []
 
+    # Supplies deterministic menu input for the test without requiring an interactive terminal.
     def fake_prompt(prompt, **kwargs):
         prompts.append(prompt)
         return "invalid" if len(prompts) == 1 else "1"
@@ -62,6 +65,7 @@ def test_interactive_menu_reprompts_for_invalid_choice(monkeypatch):
 
 
 
+# Verifies the guest home menu remains visible while the guest flow processes multiple selections.
 def test_guest_home_menu_is_rendered_once(monkeypatch):
     """The unauthenticated welcome menu remains visible across selections."""
     from io import StringIO
@@ -88,6 +92,7 @@ def test_guest_home_menu_is_rendered_once(monkeypatch):
     assert "Balances are derived from double-entry ledger postings" in rendered
 
 
+# Verifies an unverified user's dashboard does not unnecessarily redraw its home menu after every operation.
 def test_unverified_dashboard_home_menu_is_rendered_once(monkeypatch):
     """Profile and asset discovery do not redraw the pending-verification menu."""
     from io import StringIO
@@ -136,6 +141,7 @@ def test_unverified_dashboard_home_menu_is_rendered_once(monkeypatch):
     assert "SMOKE" in rendered
 
 
+# Verifies the dashboard refreshes its options when the backend reports that the user's verification state has changed.
 def test_unverified_dashboard_rerenders_when_verification_changes(monkeypatch):
     """A refreshed verification change rebuilds the menu with new permissions."""
     from io import StringIO
@@ -186,6 +192,7 @@ def test_unverified_dashboard_rerenders_when_verification_changes(monkeypatch):
     ("role", "is_admin"),
     [("CUSTOMER", False), ("ADMIN", True)],
 )
+# Verifies verified customer and administrator dashboards render their home menu once while exposing only permission-appropriate modules.
 def test_verified_dashboard_home_menu_is_rendered_once(monkeypatch, role, is_admin):
     """Verified customer/admin home menus stay visible while actions run."""
     from io import StringIO
@@ -255,6 +262,7 @@ def test_verified_dashboard_home_menu_is_rendered_once(monkeypatch, role, is_adm
 
 
 
+# Verifies transaction inspection displays individual ledger postings in a readable table.
 def test_transaction_inspection_renders_ledger_postings(monkeypatch):
     from io import StringIO
     from rich.console import Console
@@ -302,6 +310,7 @@ def test_transaction_inspection_renders_ledger_postings(monkeypatch):
 
 
 
+# Verifies the interactive-only entry point rejects legacy direct-command arguments with the documented exit behavior.
 def test_main_rejects_removed_direct_command_arguments(monkeypatch):
     """Legacy command syntax is rejected instead of silently ignored."""
     monkeypatch.setattr(cli.sys, "argv", ["nkchain", "accounts", "list"])
