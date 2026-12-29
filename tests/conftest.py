@@ -15,6 +15,7 @@ from app.main import app
 
 
 @pytest.fixture
+# Creates an isolated test database schema for the test session and drops it during teardown. This fixture prevents tests from sharing state with the application database or one another.
 def db():
     Base.metadata.create_all(bind=test_engine)
     session = TestSessionLocal()
@@ -26,6 +27,7 @@ def db():
 
 
 @pytest.fixture
+# Builds a FastAPI TestClient with the test database dependency override. It exercises the real HTTP routing and dependency stack while keeping persistence isolated.
 def client(db):
     missing = object()
     previous_engine = getattr(app.state, "database_engine", missing)
@@ -34,6 +36,7 @@ def client(db):
     app.state.database_engine = test_engine
     app.state.session_factory = TestSessionLocal
 
+    # Yields a session from the dedicated test session factory for each API dependency call. This replaces production connectivity during tests.
     def override_get_db():
         yield db
 
@@ -60,7 +63,9 @@ def client(db):
 
 
 @pytest.fixture
+# Provides reusable bearer-authentication headers for tests that need a logged-in principal.
 def auth_headers():
+    # Creates a test user and returns an Authorization header for that user's token. It standardizes authenticated test setup.
     def build(user):
         return {"Authorization": f"Bearer {create_access_token(user)}"}
     return build
