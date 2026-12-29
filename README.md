@@ -34,7 +34,7 @@ The client never imports backend services or connects directly to PostgreSQL. AP
 - Every completed transaction balances debits and credits separately for each asset.
 - Each ledger entry has exactly one positive side: debit or credit.
 - Posted ledger entries are append-only; corrections use compensating postings.
-- New postings require an active registered asset and respect configured precision.
+- New customer transfer and funding postings require an active registered asset and respect configured precision; reversals can compensate historical postings even after an asset is deactivated.
 - Customer transfers only involve USER accounts.
 - Account rows are locked in ascending ID order before spend checks.
 - A transfer reference is bound to a normalized request fingerprint.
@@ -111,7 +111,8 @@ The suite covers backend behavior, security and permissions, ledger and transfer
 ## Documentation map
 
 - docs/NKCHAIN_MANUAL.md — setup, architecture, workflows, API behavior, security, accounting and operations.
-- docs/demo-runbook.md — repeatable end-to-end demonstration of authentication, ownership, transfers, idempotency, concurrency and reversals.
+- docs/demo-runbook.md — repeatable end-to-end demonstration with CLI/API requests, expected responses, concurrency tests and PostgreSQL verification.
+- docs/interview-walkthrough.md — architecture, financial invariants, security, PostgreSQL decisions, concurrency controls, trade-offs and a timed engineering presentation.
 - docs/README.md — documentation index.
 - docs/database-migration-runbook.md — backup, rehearsal, upgrade, validation and recovery.
 - docs/database-setup.txt — PostgreSQL configuration reminder.

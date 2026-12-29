@@ -8,7 +8,8 @@ This folder contains operational and technical documentation for the current rep
 - architecture.md — current editable Mermaid diagrams covering system context, backend layers, transfer/idempotency lifecycle, ledger data model, authentication/session security, reversals/audit and the interactive CLI journey.
 - database-migration-runbook.md — backup, rehearsal, upgrade, validation, legacy administrator provisioning and recovery.
 - database-setup.txt — PostgreSQL environment configuration reminder.
-- demo-runbook.md — repeatable local walkthrough and concurrency-test evidence.
+- demo-runbook.md — repeatable local walkthrough with CLI/API requests, expected responses, concurrency-test evidence and read-only PostgreSQL verification.
+- interview-walkthrough.md — technical explanations and a structured engineering interview/project-showcase narrative.
 
 ## Repository-level references
 
