@@ -9,6 +9,7 @@ from app.main import app
 from app.models.user import User
 
 
+# Exercises registration, login and bearer-authenticated account creation as one end-to-end identity workflow.
 def test_registration_login_and_bearer_authenticated_account_creation(client, db, monkeypatch):
     monkeypatch.setenv("JWT_SECRET_KEY", "test-only-secret-key-that-is-long-enough-for-hmac")
     registration = client.post("/users/", json={
@@ -31,6 +32,7 @@ def test_registration_login_and_bearer_authenticated_account_creation(client, db
     assert response.json()["user_id"] == user_id
 
 
+# Verifies an unverified customer cannot perform privileged asset-registry mutations.
 def test_unverified_customer_cannot_mutate_asset_registry(client, db, auth_headers):
     from app.core.security import get_current_user
     from app.main import app
@@ -43,6 +45,7 @@ def test_unverified_customer_cannot_mutate_asset_registry(client, db, auth_heade
     assert response.status_code == 403
 
 
+# Verifies a verified administrator can register an asset, deactivate it and use the protected registry lifecycle.
 def test_verified_admin_can_register_and_deactivate_asset(client, db, auth_headers):
     admin = User(username="asset_test_admin", role="ADMIN", is_verified=True)
     db.add(admin); db.commit(); db.refresh(admin)
