@@ -1,19 +1,19 @@
 OVERALL NKCHAIN SYSTEM ARCHITECTURE
 
-The current runtime has a terminal client, FastAPI backend and PostgreSQL
-database. Automated tests use a separate database. Alembic manages schema
-changes independently of application startup.
+The current runtime has one Rich interactive terminal client, a FastAPI backend
+and a PostgreSQL database. Automated tests use a separate database. Alembic
+manages schema changes independently of application startup.
 
-CLIENT
-------
-client/main.py       Rich dashboard and Typer direct commands.
-client/api_client.py Shared HTTPX adapter for both CLI modes.
+INTERACTIVE CLIENT
+------------------
+client/main.py       Rich menu-driven customer and administrator workflows.
+client/api_client.py Shared HTTPX adapter for all interactive operations.
 client/config.py     API base URL and request timeout.
-client/session.py    OS credential-manager storage and headless token support.
+client/session.py    OS credential-manager storage for the interactive session.
 
-             HTTP / JSON + bearer token
-                         |
-                         v
+                 HTTP / JSON + bearer token
+                             |
+                             v
 
 BACKEND
 -------
@@ -28,8 +28,8 @@ app/services/         User/account/asset workflows, transfer orchestration
 app/models/           Identity, account, asset, audit, session and ledger data.
 app/database/         SQLAlchemy sessions and EXTERNAL_FUNDING initialization.
 
-                         |
-                         v
+                             |
+                             v
 
 POSTGRESQL
 ----------
@@ -47,8 +47,12 @@ Production schema changes are not performed implicitly at startup.
 
 Trust boundaries
 ----------------
-- CLI is an untrusted API consumer, not a privileged backend component.
+- The interactive CLI is an untrusted API consumer, not a privileged backend component.
 - FastAPI independently enforces authorization and account ownership.
 - Services implement business invariants but leave commit/rollback to callers.
 - PostgreSQL constraints and triggers provide defense in depth.
-- Diagram images are not modified by this update.
+- The CLI has no direct-command or headless-token mode.
+- The client does not import services or connect directly to PostgreSQL.
+
+Current editable system and interactive-flow diagrams are in docs/architecture.md.
+Older JPEGs in Diagram images/ are retained as historical visual references.
