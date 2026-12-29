@@ -43,8 +43,8 @@ test_accounts.py             Account ownership and account operations
 test_api_client_contract.py  HTTP method, URL, payload, headers and errors
 test_assets.py               Asset Registry and precision behavior
 test_auth_assets.py          Authentication and asset access behavior
-test_cli.py                  Dashboard and direct CLI behavior
-test_hybrid_auth_admin.py    Roles, verification and administrator workflows
+test_cli.py                  Interactive dashboard behavior
+test_auth_admin_workflows.py Authentication, sessions and administrator workflows
 test_initialization.py       EXTERNAL_FUNDING initialization and transactions
 test_ledger.py                Ledger postings, balances and invariants
 test_transfers.py             Transfer validation, idempotency and reversals
