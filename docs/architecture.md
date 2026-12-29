@@ -1,6 +1,6 @@
 # NKChain — current architecture
 
-These diagrams are based on the implementation on `main` after PR #4.
+These diagrams describe the implementation on `main` after PR #5.
 They describe the current **interactive-only Rich terminal**, FastAPI API,
 SQLAlchemy service/model layers, and PostgreSQL persistence. They are
 implementation diagrams, not target-state or historical designs.

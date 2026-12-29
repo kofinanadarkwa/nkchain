@@ -115,7 +115,7 @@ Database constraints ensure each entry has non-negative values and exactly one p
 
 ### Funding
 
-The ledger service supports funding through EXTERNAL_FUNDING: the customer receives a debit and the system account receives the matching credit. This is an internal ledger operation. The current public API does not expose a general-purpose funding endpoint; the repository includes a funding smoke-test script for development validation.
+The ledger service supports funding through EXTERNAL_FUNDING: the customer receives a debit and the system account receives the matching credit. This is an internal ledger operation. The current public API does not expose a general-purpose funding endpoint. The root-level `funding_smoke_test.py` is a development-only helper with fixed account, asset and reference values; it uses `DATABASE_URL` and must only be run against a deliberately prepared disposable database. See [the demo runbook](demo-runbook.md) for its required setup and safety checks.
 
 ## 7. Transfer execution, retries and concurrency
 
@@ -191,7 +191,7 @@ The dashboard uses one HTTPX adapter. It does not contain business rules, connec
 
 Bearer tokens for interactive sessions are stored in the operating-system credential manager through keyring. Logout requests server-side token revocation and clears the local credential. The client does not support direct command groups, JSON command output or environment-injected headless tokens.
 
-See [architecture.md](architecture.md) for the current system and interactive-flow diagrams.
+See [architecture.md](architecture.md) for the current system and interactive-flow diagrams. For a repeatable walkthrough of the security and financial controls, follow [demo-runbook.md](demo-runbook.md).
 
 ## 12. Database setup and migrations
 
