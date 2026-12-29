@@ -18,11 +18,13 @@ router = APIRouter(prefix="/assets", tags=["Assets"])
 
 
 @router.get("/", response_model=list[AssetResponse])
+# Lists registered assets for discovery. Keeping reads separate from administrator-only mutations lets clients inspect supported assets without granting registry privileges.
 def get_assets(db: Session = Depends(get_db)):
     return list_assets(db)
 
 
 @router.get("/{symbol}", response_model=AssetResponse)
+# Looks up one asset by symbol and translates a missing-asset service error into HTTP 404. This keeps domain lookup behavior consistent at the API boundary.
 def get_asset(symbol: str, db: Session = Depends(get_db)):
     try:
         return get_asset_by_symbol(db, symbol)
@@ -31,6 +33,7 @@ def get_asset(symbol: str, db: Session = Depends(get_db)):
 
 
 @router.post("/", response_model=AssetResponse, status_code=status.HTTP_201_CREATED)
+# Registers an asset and writes its audit event in the same database transaction. The shared commit ensures a registry change cannot succeed without its operational record.
 def create_asset(payload: AssetCreate, db: Session = Depends(get_db),
                  admin: User = Depends(require_verified_admin)):
     try:
@@ -49,6 +52,7 @@ def create_asset(payload: AssetCreate, db: Session = Depends(get_db),
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+# Activates or deactivates an asset and records the administrator action atomically. This preserves the distinction between allowing new transfers and retaining historical asset records.
 def _change_status(symbol: str, active: bool, db: Session, admin: User):
     try:
         asset = set_asset_active(db, symbol, active)
@@ -64,6 +68,7 @@ def _change_status(symbol: str, active: bool, db: Session, admin: User):
 
 
 @router.patch("/{symbol}/status", response_model=AssetResponse)
+# Applies the requested active state through the shared status workflow. Reusing one path prevents the generic status route from bypassing audit or transaction handling.
 def update_asset_status(symbol: str, payload: AssetStatusUpdate,
                         db: Session = Depends(get_db),
                         admin: User = Depends(require_verified_admin)):
@@ -71,12 +76,14 @@ def update_asset_status(symbol: str, payload: AssetStatusUpdate,
 
 
 @router.patch("/{symbol}/activate", response_model=AssetResponse)
+# Enables an existing asset through the shared audited status workflow. This makes the asset available for new operations without duplicating lifecycle logic.
 def activate_asset(symbol: str, db: Session = Depends(get_db),
                    admin: User = Depends(require_verified_admin)):
     return _change_status(symbol, True, db, admin)
 
 
 @router.patch("/{symbol}/deactivate", response_model=AssetResponse)
+# Disables an asset through the shared audited status workflow. Historical ledger entries remain readable while new use can be blocked.
 def deactivate_asset(symbol: str, db: Session = Depends(get_db),
                      admin: User = Depends(require_verified_admin)):
     return _change_status(symbol, False, db, admin)
