@@ -1,6 +1,6 @@
 # NKChain
 
-NKChain is a multi-asset cryptocurrency ledger and settlement backend with a hybrid terminal client. It demonstrates financial-system engineering concerns: double-entry accounting, atomic posting, idempotent request handling, concurrency control, authorization, auditability, schema evolution and operational safety.
+NKChain is a multi-asset cryptocurrency ledger and settlement backend with a Rich interactive terminal client. It demonstrates financial-system engineering concerns: double-entry accounting, atomic posting, idempotent request handling, concurrency control, authorization, auditability, schema evolution and operational safety.
 
 The FastAPI backend is authoritative for identity, authorization, account ownership, asset rules, transaction execution and balances. The CLI is an API consumer, not a trusted security boundary.
 
@@ -14,17 +14,16 @@ The FastAPI backend is authoritative for identity, authorization, account owners
 - PostgreSQL advisory locks for same-reference retries and ordered row locks for spend checks.
 - Append-only ledger protection and linked compensating reversals.
 - Administrator verification, asset management, password provisioning and audit logs.
-- Rich interactive dashboard and Typer direct commands sharing one HTTPX adapter.
+- Rich interactive terminal dashboard using one shared HTTPX API adapter.
 - Alembic migrations, isolated PostgreSQL tests and legacy-schema migration verification.
 
 ## Architecture
 
-    Rich interactive dashboard ─┐
-                                ├── HTTPX adapter ── FastAPI API ── Services ── PostgreSQL
-    Typer direct commands ──────┘                     │
-                                                      ├── Authentication / authorization
-                                                      ├── Accounts / assets / users / admin
-                                                      └── Transfer / ledger / reversal
+    Rich interactive terminal ── HTTPX adapter ── FastAPI API ── Services ── PostgreSQL
+                                                        │
+                                                        ├── Authentication / authorization
+                                                        ├── Accounts / assets / users / admin
+                                                        └── Transfer / ledger / reversal
 
 The client never imports backend services or connects directly to PostgreSQL. API routers own HTTP concerns and commit/rollback boundaries. Services own reusable business rules and flush changes without committing. This keeps a transaction header, its postings and any associated audit event atomic.
 
@@ -67,7 +66,6 @@ Configure .env with:
 - JWT_SECRET_KEY: stable random signing secret of at least 32 characters.
 - NKCHAIN_API_URL: optional CLI API base URL; defaults to http://127.0.0.1:8000.
 - NKCHAIN_TIMEOUT: optional HTTP timeout; defaults to 10 seconds.
-- NKCHAIN_ACCESS_TOKEN: optional headless CLI bearer token.
 
 Generate a secret with:
 
@@ -91,51 +89,16 @@ Health endpoint: http://127.0.0.1:8000/health
 
 For an existing database, read docs/database-migration-runbook.md, take a recoverable backup and rehearse against a restored copy. The migration chain is not a guarantee that every historical schema can be converted automatically.
 
-## Hybrid terminal client
+## Interactive terminal client
 
-Running without a command opens the interactive dashboard:
+NKChain exposes one guided Rich dashboard. Start it with:
 
     python -m client.main
     nkchain
 
-New visitors can register, sign in or view information. Unverified users receive a restricted account-status experience. Verified customers see customer operations; verified administrators receive additional administrative modules. The backend remains authoritative even when a CLI command is hidden.
+New visitors can register, sign in or view information. Unverified users receive a restricted account-status experience. Verified customers see customer operations; verified administrators receive additional administrative modules. The dashboard uses the shared HTTPX adapter, while FastAPI remains authoritative for identity, authorization, ownership and financial rules.
 
-Direct commands support automation:
-
-    nkchain auth register
-    nkchain auth login
-    nkchain auth status
-    nkchain auth logout
-
-    nkchain accounts create
-    nkchain accounts list
-    nkchain accounts get ACCOUNT_ID
-    nkchain balances get ACCOUNT_ID
-
-    nkchain transfers create --sender SENDER_ID --receiver RECEIVER_ID --asset USDT --amount 25.00 --reference stable-payment-reference
-    nkchain transfers get stable-payment-reference
-    nkchain transfers inspect stable-payment-reference
-    nkchain transfers list
-
-    nkchain assets list
-    nkchain assets get USDT
-
-    nkchain admin assets register SYMBOL NAME --decimals 8
-    nkchain admin assets activate SYMBOL
-    nkchain admin assets deactivate SYMBOL
-    nkchain admin users list
-    nkchain admin users verify USER_ID --verified
-    nkchain admin users set-password USER_ID
-    nkchain admin audit-logs
-    nkchain admin reverse-transaction TRANSACTION_ID --reference reversal-reference
-
-    nkchain system health
-    nkchain system version
-    nkchain --output json system version
-
-Retain transfer references. If a request times out and its outcome is uncertain, query or retry using the same reference and same payload. Do not generate a new reference for a retry.
-
-Interactive sessions store bearer tokens through the operating-system credential manager using keyring. Headless automation may inject NKCHAIN_ACCESS_TOKEN. Logout revokes the token on the server and clears local credentials.
+The client does not expose direct command groups or a headless environment-token mode. Interactive bearer tokens are stored through the operating-system credential manager using keyring. Logout revokes the token on the server and clears the local credential.
 
 ## Tests
 
@@ -143,7 +106,7 @@ Tests use TEST_DATABASE_URL, which must point to a dedicated nkchain_test databa
 
     python -m pytest -v
 
-The suite covers backend behavior, security and permissions, ledger and transfer rules, CLI behavior and HTTP client contracts. The legacy migration verification script is separate and requires a dedicated empty database whose name ends with nkchain_legacy_test.
+The suite covers backend behavior, security and permissions, ledger and transfer rules, interactive CLI behavior and HTTP client contracts. The legacy migration verification script is separate and requires a dedicated empty database whose name ends with nkchain_legacy_test.
 
 ## Documentation map
 
@@ -155,5 +118,6 @@ The suite covers backend behavior, security and permissions, ledger and transfer
 - NKChain_Directory_Structure.txt — current tracked layout.
 - Invariants.txt — financial and security rules.
 - File and Folder structure/ — textual companion notes for architecture diagrams.
+- docs/architecture.md — current editable Mermaid system and interactive-flow diagrams.
 
-The images in Diagram images/ are intentionally unchanged in this update. Their diagrams can be refreshed separately.
+The editable diagrams in docs/architecture.md describe the current interactive-only architecture. Existing JPEGs in Diagram images/ are retained as historical visual references.
