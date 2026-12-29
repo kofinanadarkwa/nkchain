@@ -15,6 +15,7 @@ router = APIRouter(prefix="/admin", tags=["Administration"])
 
 
 @router.get("/audit-logs")
+# Returns the newest audit events with a bounded result count. The verified-admin dependency protects operational history, which is essential for accountability without exposing sensitive activity to ordinary users.
 def list_audit_logs(limit: int = Query(default=100, ge=1, le=500),
                     _admin: User = Depends(require_verified_admin),
                     db: Session = Depends(get_db)):
