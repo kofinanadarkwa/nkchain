@@ -10,6 +10,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.database.connection import Base
 
 
+# Persists a JWT identifier that has been logged out or otherwise revoked, together with its expiry. The authentication layer checks this table so a signed token can be rejected before its natural expiration.
 class RevokedToken(Base):
     __tablename__ = "revoked_tokens"
 
