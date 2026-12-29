@@ -30,6 +30,7 @@ FUNDING_AMOUNT = Decimal("100")
 FUNDING_REFERENCE = "FUNDING-SMOKE-001"
 
 
+# Runs a development-only funding smoke test using the configured application database, checking for the fixed reference before posting and rolling back or closing its session safely. It validates the internal funding path without pretending to simulate a real external deposit.
 def main() -> None:
     db = SessionLocal()
 
