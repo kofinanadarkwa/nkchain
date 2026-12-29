@@ -1,87 +1,12 @@
 # NKCHAIN FILE SUMMARY
-# Purpose: Interactive and direct CLI behavior tests.
-# Why this file matters: protects user-facing navigation and command behavior without moving backend authority into the terminal.
+# Purpose: Interactive CLI behavior tests.
+# Why this file matters: protects guided navigation and user-facing workflows without moving backend authority into the terminal.
 # Keep this module within its layer; cross-layer policy belongs at the owning boundary.
 
-"""Smoke tests for the interactive/direct hybrid terminal entry point."""
-import json
+"""Regression tests for the Rich interactive terminal entry point."""
 import pytest
 
-from typer.testing import CliRunner
-
 import client.main as cli
-from client.main import app
-
-runner = CliRunner()
-
-
-def test_cli_help_lists_command_groups():
-    result = runner.invoke(app, ["--help"])
-    assert result.exit_code == 0
-    assert "accounts" in result.stdout
-    assert "transfers" in result.stdout
-    assert "admin" in result.stdout
-
-
-def test_cli_system_version_supports_json_output():
-    result = runner.invoke(app, ["--output", "json", "system", "version"])
-    assert result.exit_code == 0
-    assert json.loads(result.stdout)["cli_version"] == "1.0.0"
-
-
-def test_direct_command_stops_before_action_without_required_permission(monkeypatch):
-    calls = {"permissions": 0, "create": 0}
-
-    class FakeClient:
-        def __init__(self, token=None):
-            pass
-
-        def permissions(self):
-            calls["permissions"] += 1
-            return {"permissions": ["account:read"]}
-
-        def create_account(self):
-            calls["create"] += 1
-
-        def close(self):
-            pass
-
-    monkeypatch.setattr(cli, "NKChainClient", FakeClient)
-    monkeypatch.setattr(cli, "get_token", lambda: "valid-session-token")
-
-    result = runner.invoke(app, ["accounts", "create", "--yes"])
-
-    assert result.exit_code == 1
-    assert "Permission required: account:create" in result.output
-    assert calls == {"permissions": 1, "create": 0}
-
-
-def test_direct_command_runs_when_session_has_required_permission(monkeypatch):
-    calls = {"create": 0}
-
-    class FakeClient:
-        def __init__(self, token=None):
-            pass
-
-        def permissions(self):
-            return {"permissions": ["account:create"]}
-
-        def create_account(self):
-            calls["create"] += 1
-            return {"id": 8}
-
-        def close(self):
-            pass
-
-    monkeypatch.setattr(cli, "NKChainClient", FakeClient)
-    monkeypatch.setattr(cli, "get_token", lambda: "valid-session-token")
-
-    result = runner.invoke(app, ["--output", "json", "accounts", "create", "--yes"])
-
-    assert result.exit_code == 0
-    assert calls["create"] == 1
-    assert json.loads(result.stdout)["id"] == 8
-
 
 
 def test_interactive_menu_renders_choices_vertically(monkeypatch):
@@ -336,7 +261,6 @@ def test_transaction_inspection_renders_ledger_postings(monkeypatch):
 
     output = StringIO()
     monkeypatch.setattr(cli, "console", Console(file=output, width=120))
-    monkeypatch.setattr(cli, "OUTPUT_FORMAT", "table")
 
     cli._show(
         {
@@ -376,8 +300,11 @@ def test_transaction_inspection_renders_ledger_postings(monkeypatch):
 
 
 
-def test_transfers_help_exposes_transaction_inspection():
-    result = runner.invoke(app, ["transfers", "--help"])
-    assert result.exit_code == 0
-    assert "get" in result.stdout
-    assert "inspect" in result.stdout
+
+
+def test_main_rejects_removed_direct_command_arguments(monkeypatch):
+    """Legacy command syntax is rejected instead of silently ignored."""
+    monkeypatch.setattr(cli.sys, "argv", ["nkchain", "accounts", "list"])
+    with pytest.raises(SystemExit) as exc:
+        cli.main()
+    assert exc.value.code == 2
