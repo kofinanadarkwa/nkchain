@@ -21,6 +21,7 @@ from sqlalchemy.exc import IntegrityError
 from app.models import User, Account
 
 
+# Creates a user fixture for account endpoint tests so each scenario can focus on account behavior.
 def create_test_user(db, username):
     """
     Creates and persists a test customer.
@@ -37,6 +38,7 @@ def create_test_user(db, username):
     return user
 
 
+# Verifies an authenticated user can create an account and that the API returns the expected account representation.
 def test_api_create_account(client, db):
     """
     Verifies that an account can be created for an existing user.
@@ -69,6 +71,7 @@ def test_api_create_account(client, db):
     assert account.user_id == user.id
 
 
+# Verifies account creation cannot attach an account to a nonexistent or caller-selected user.
 def test_api_create_account_rejects_unknown_user(client):
     """
     Verifies that an account cannot be created for a nonexistent user.
@@ -83,6 +86,7 @@ def test_api_create_account_rejects_unknown_user(client):
     assert response.json()["detail"] == "You can only create accounts for yourself"
 
 
+# Verifies an owner can retrieve their account by ID.
 def test_api_get_account(client, db):
     """
     Verifies that an existing account can be retrieved by ID.
@@ -110,6 +114,7 @@ def test_api_get_account(client, db):
     assert data["account_type"] == "USER"
 
 
+# Verifies a missing account is reported as not found rather than exposing unrelated data.
 def test_api_get_account_rejects_unknown_account(client):
     """
     Verifies that retrieving a nonexistent account returns HTTP 404.
@@ -121,6 +126,7 @@ def test_api_get_account_rejects_unknown_account(client):
     assert response.json()["detail"] == "Account not found"
 
 
+# Verifies the account-list endpoint returns accounts belonging to the requested authenticated user.
 def test_api_get_user_accounts(client, db):
     """
     Verifies that all accounts belonging to a customer are returned.
@@ -157,6 +163,7 @@ def test_api_get_user_accounts(client, db):
     }
 
 
+# Verifies a valid user with no accounts receives an empty collection rather than an error.
 def test_api_get_user_accounts_returns_empty_list(client, db):
     """
     Verifies that an existing customer without accounts
@@ -171,6 +178,7 @@ def test_api_get_user_accounts_returns_empty_list(client, db):
     assert response.json() == []
 
 
+# Verifies account listing does not disclose or accept a nonexistent user identity.
 def test_api_get_user_accounts_rejects_unknown_user(client):
     """
     Verifies that requesting accounts for a nonexistent user
@@ -183,6 +191,7 @@ def test_api_get_user_accounts_rejects_unknown_user(client):
     assert response.json()["detail"] == "User not found"
 
 
+# Checks the database constraint rejects account types outside USER and SYSTEM, protecting the account model's finite type set.
 def test_account_rejects_invalid_account_type(db):
     """
     Verifies that the database rejects unsupported account types.
@@ -202,6 +211,7 @@ def test_account_rejects_invalid_account_type(db):
     db.rollback()
 
 
+# Checks a USER account cannot be persisted without a customer owner.
 def test_user_account_requires_user_id(db):
     """
     Verifies that USER accounts must belong to a customer.
@@ -221,6 +231,7 @@ def test_user_account_requires_user_id(db):
     db.rollback()
 
 
+# Checks a SYSTEM account must carry its stable system code and cannot masquerade as a customer account.
 def test_system_account_requires_code(db):
     """
     Verifies that SYSTEM accounts must have a system code.
@@ -240,6 +251,7 @@ def test_system_account_requires_code(db):
     db.rollback()
 
 
+# Checks system account codes remain unique so one operational purpose cannot resolve to ambiguous accounts.
 def test_system_account_rejects_duplicate_code(db):
     """
     Verifies that system-account codes must be unique.
