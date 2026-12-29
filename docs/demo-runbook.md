@@ -149,9 +149,11 @@ The overspending test starts with 100 units and races two transfers of 80
 from the same sender. Exactly one should complete; the other should fail the
 post-lock balance check. The sender should finish with 20, never -60.
 
-The retry tests race requests using the same reference. Identical payloads
-must resolve to one transaction; different payloads must produce one
-accepted request and one conflict.
+The retry tests race service invocations in separate database sessions using
+the same reference. Identical payloads must resolve to one transaction;
+different payloads must produce one accepted operation and one conflict.
+These concurrency tests exercise the service/database boundary directly;
+the separate API tests cover HTTP request/response behavior.
 
 Explain the two distinct PostgreSQL controls:
 
