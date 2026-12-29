@@ -7,6 +7,7 @@ from app.models import Account
 from app.database.initialization import initialize_system_accounts
 
 
+# Verifies startup initialization creates the required EXTERNAL_FUNDING system account when it is absent.
 def test_initialize_creates_external_funding_account(db):
     initialize_system_accounts(db)
 
@@ -21,6 +22,7 @@ def test_initialize_creates_external_funding_account(db):
     assert account.user_id is None
     assert account.code == "EXTERNAL_FUNDING"
 
+# Verifies repeated initialization is idempotent and does not create a second system account for the same purpose.
 def test_initialize_does_not_create_duplicate_system_accounts(db):
     # First initialization creates the required system account.
     initialize_system_accounts(db)
@@ -91,6 +93,7 @@ def test_initialize_does_not_create_duplicate_system_accounts(db):
     assert len(accounts) == 1
 
 
+# Verifies initialization flushes its work but leaves commit or rollback to the caller, preserving transaction composition.
 def test_initialize_does_not_commit_transaction(db):
     initialize_system_accounts(db)
 
