@@ -219,7 +219,7 @@ scripts/test_legacy_migration.py creates a representative legacy schema, seeds u
 4. Create application and test databases separately.
 5. Run alembic upgrade head against the intended application database.
 6. Start the API with uvicorn app.main:app --reload.
-7. Run python -m client.main or nkchain --help.
+7. Run python -m client.main to open the interactive dashboard.
 8. Run python -m pytest -v with TEST_DATABASE_URL set to the dedicated test database.
 
 The test connection module checks the expected test database name and compares it with the application URL. Fixtures create and drop test tables; never point the test URL at a database containing valuable records.
