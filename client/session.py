@@ -1,14 +1,10 @@
 # NKCHAIN FILE SUMMARY
-# Purpose: Local bearer-token storage and headless token loading.
-# Why this file matters: interactive credentials use the OS keyring rather than plaintext files, while environment injection supports non-interactive automation.
+# Purpose: Secure local bearer-token storage for the interactive terminal client.
+# Why this file matters: interactive sessions use the OS credential manager rather than plaintext files or environment-injected tokens.
 # Keep this module within its layer; cross-layer policy belongs at the owning boundary.
 
-"""Local CLI token storage backed by the OS credential manager.
+"""Store the interactive CLI bearer token in the OS credential manager."""
 
-Headless environments can inject NKCHAIN_ACCESS_TOKEN. Interactive use stores
-the opaque bearer token in keyring rather than a plaintext configuration file.
-"""
-import os
 import keyring
 from keyring.errors import PasswordDeleteError
 
@@ -17,9 +13,6 @@ _USERNAME = "current-session"
 
 
 def get_token() -> str | None:
-    injected = os.getenv("NKCHAIN_ACCESS_TOKEN")
-    if injected:
-        return injected
     try:
         return keyring.get_password(_SERVICE, _USERNAME)
     except Exception:
@@ -33,8 +26,7 @@ def save_token(token: str) -> None:
         keyring.set_password(_SERVICE, _USERNAME, token)
     except Exception as exc:
         raise RuntimeError(
-            "The OS credential store is unavailable. Configure a keyring backend "
-            "or provide NKCHAIN_ACCESS_TOKEN for headless use."
+            "The OS credential store is unavailable. Configure a working keyring backend."
         ) from exc
 
 
