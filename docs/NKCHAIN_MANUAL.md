@@ -9,7 +9,7 @@ NKChain is a multi-asset ledger and settlement backend with a terminal client. I
 The two runtime surfaces are:
 
 1. A FastAPI backend that owns identity, authorization, account ownership, asset validation, ledger operations and persistence.
-2. A hybrid terminal client that provides a Rich interactive dashboard and Typer commands for automation.
+2. A Rich interactive terminal client that provides guided customer and administrator workflows.
 
 The client communicates with the backend over HTTP through one HTTPX adapter. It does not import service modules and does not connect directly to PostgreSQL.
 
@@ -37,7 +37,7 @@ See the repository-level directory tree and directory/file reference for exhaust
 
 ### Client
 
-Both CLI modes call NKChainClient in client/api_client.py. The adapter centralizes URL construction, bearer-token propagation, timeouts, JSON handling and translation of transport/API failures into APIError. This avoids implementing separate backend behavior for the dashboard and direct commands.
+The interactive dashboard calls NKChainClient in client/api_client.py. The adapter centralizes URL construction, bearer-token propagation, timeouts, JSON handling and translation of transport/API failures into APIError. This keeps presentation and HTTP communication in the client while backend behavior remains centralized.
 
 The CLI may fetch permissions and hide unavailable operations. This is a usability feature only. A caller can bypass the CLI and invoke HTTP endpoints directly, so every protected API route enforces authorization independently.
 
@@ -175,13 +175,23 @@ The OpenAPI document is available at /docs when the backend is running.
 
 Transaction inspection is participant-scoped. Internal system-account identifiers are not exposed in the posting response.
 
-## 11. Hybrid CLI
+## 11. Interactive terminal client
 
-The interactive dashboard supports guest registration/sign-in, pending verification, verified customer actions and administrator workflows. Direct Typer commands support automation. Both use the same HTTP adapter.
+NKChain exposes one Rich interactive dashboard. Start it from the repository root:
 
-The CLI checks permissions before selected operations to provide early feedback. The API repeats authorization checks and is always authoritative. Transfer commands require a reference and confirmation unless the operator explicitly supplies --yes. JSON output is available with --output json.
+    python -m client.main
 
-Interactive sessions store bearer tokens through keyring. NKCHAIN_ACCESS_TOKEN supports headless automation. Treat injected tokens as secrets; never put them in command history or logs.
+After checking API health, the dashboard presents registration, sign-in, an About view and exit to unauthenticated visitors. After sign-in, it loads the current profile and permissions from the API.
+
+- Unverified customers can inspect their profile, refresh verification status and discover registered assets. Financial operations remain unavailable.
+- Verified customers see account, transfer, balance and asset-discovery workflows permitted by their current permissions.
+- Verified administrators additionally see asset management, user verification and credential provisioning, transaction reversal and audit-log workflows.
+
+The dashboard uses one HTTPX adapter. It does not contain business rules, connect to PostgreSQL or grant permissions. Client-side permission filtering improves usability only; FastAPI independently enforces every protected operation.
+
+Bearer tokens for interactive sessions are stored in the operating-system credential manager through keyring. Logout requests server-side token revocation and clears the local credential. The client does not support direct command groups, JSON command output or environment-injected headless tokens.
+
+See [architecture.md](architecture.md) for the current system and interactive-flow diagrams.
 
 ## 12. Database setup and migrations
 
