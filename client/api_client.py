@@ -13,7 +13,9 @@ class APIError(Exception):
     """A translated backend or transport error safe to show in the terminal."""
 
 
+# Provides the CLI's single HTTP boundary to the FastAPI backend. It centralizes authentication headers, endpoint paths, timeouts and error translation so terminal workflows never access database models or services directly.
 class NKChainClient:
+    # Creates a reusable HTTPX client with the configured API URL and timeout, and optionally attaches a bearer token. Centralizing this setup keeps every CLI request consistent.
     def __init__(self, base_url: str = API_BASE_URL, token: str | None = None):
         self.base_url = base_url.rstrip("/")
         self.http = httpx.Client(base_url=self.base_url, timeout=REQUEST_TIMEOUT)
@@ -21,9 +23,11 @@ class NKChainClient:
         if token:
             self.http.headers["Authorization"] = f"Bearer {token}"
 
+    # Closes the underlying HTTPX connection pool and releases sockets. Calling it when a workflow ends prevents leaked network resources.
     def close(self):
         self.http.close()
 
+    # Sends an HTTP request, translates transport and backend failures into APIError, handles empty responses and parses JSON. This is the single place where HTTP behavior is normalized for all CLI operations.
     def request(self, method: str, path: str, **kwargs):
         try:
             response = self.http.request(method, path, **kwargs)
@@ -45,25 +49,31 @@ class NKChainClient:
         except ValueError as exc:
             raise APIError("The NKChain API returned invalid JSON.") from exc
 
+    # Calls the API liveness endpoint so the guest flow can detect an unavailable backend before presenting workflows.
     def health(self):
         return self.request("GET", "/health")
 
+    # Submits new user credentials to the public registration endpoint. The backend performs validation and password hashing; the CLI only transports the request.
     def register(self, username: str, password: str):
         return self.request("POST", "/auth/register", json={"username": username, "password": password})
 
+    # Authenticates credentials, installs the returned bearer token on the HTTP client and caches the returned profile. This establishes the authenticated client session used by subsequent requests.
     def login(self, username: str, password: str):
         result = self.request("POST", "/auth/login", json={"username": username, "password": password})
         self.http.headers["Authorization"] = f"Bearer {result['access_token']}"
         self.current_user = result.get("user") or self.request("GET", "/auth/me")
         return result
 
+    # Fetches the profile for the currently authenticated token and refreshes the local profile cache. The backend remains authoritative for the user's current role and verification state.
     def me(self):
         self.current_user = self.request("GET", "/auth/me")
         return self.current_user
 
+    # Fetches the current permission set for the authenticated user. The CLI uses it to decide which menu options to display, while the API still enforces authorization.
     def permissions(self):
         return self.request("GET", "/auth/permissions")
 
+    # Requests server-side token revocation and always clears the local Authorization header and profile cache. Local cleanup happens even if the network request fails.
     def logout(self):
         try:
             return self.request("POST", "/auth/logout")
@@ -71,27 +81,35 @@ class NKChainClient:
             self.http.headers.pop("Authorization", None)
             self.current_user = None
 
+    # Requests the administrator user listing. Access is restricted by the backend's verified-administrator dependency.
     def list_users(self):
         return self.request("GET", "/users/")
 
+    # Submits an administrator's requested verification-state change for a user. The backend owns authorization and audit recording.
     def verify_user(self, user_id: int, verified: bool):
         return self.request("PATCH", f"/users/{user_id}/verification", json={"is_verified": verified})
 
+    # Submits an administrator-provisioned password to the backend. The backend hashes it, invalidates existing sessions and records the administrative event.
     def set_user_password(self, user_id: int, password: str):
         return self.request("PATCH", f"/users/{user_id}/password", json={"password": password})
 
+    # Requests creation of an account for the authenticated principal. Ownership is derived by the backend, not supplied by the CLI.
     def create_account(self):
         return self.request("POST", "/accounts/", json={})
 
+    # Retrieves one account by ID; the backend verifies that it belongs to the authenticated user before returning it.
     def get_account(self, account_id: int):
         return self.request("GET", f"/accounts/{account_id}")
 
+    # Retrieves accounts belonging to the authenticated user. The endpoint avoids accepting a caller-selected owner ID.
     def list_user_accounts(self):
         return self.request("GET", "/accounts/")
 
+    # Requests ledger-derived balances for an account. The API verifies ownership and calculates amounts from debit and credit postings.
     def balances(self, account_id: int):
         return self.request("GET", f"/accounts/{account_id}/balances")
 
+    # Submits a transfer payload with a stable reference, generating one for internal callers when omitted. The reference enables safe retry handling by the backend.
     def transfer(self, sender_account_id: int, receiver_account_id: int, asset: str,
                  amount: str, reference: str | None = None):
         return self.request("POST", "/transfers/", json={
@@ -99,30 +117,38 @@ class NKChainClient:
             "asset": asset, "amount": amount, "reference": reference or str(uuid4()),
         })
 
+    # Retrieves the authenticated user's transaction history with a bounded limit. Participant visibility is enforced by the API.
     def list_transactions(self, limit: int = 100):
         return self.request("GET", "/transfers/", params={"limit": limit})
 
+    # Retrieves a participant-visible transaction and its exact ledger postings. It lets the CLI show the accounting evidence behind a transaction.
     def get_transfer(self, reference: str):
         """Retrieve a participant-visible transaction and its exact ledger postings."""
         return self.request("GET", f"/transfers/{reference}")
 
+    # Retrieves registered asset metadata for discovery and selection in the CLI.
     def list_assets(self):
         return self.request("GET", "/assets/")
 
+    # Retrieves the registry record for one asset symbol, including its active status and precision.
     def get_asset(self, symbol: str):
         return self.request("GET", f"/assets/{symbol}")
 
+    # Submits new asset metadata to the administrator-only registry endpoint. Validation and audit logging are performed by the backend.
     def register_asset(self, symbol: str, name: str, decimal_places: int):
         return self.request("POST", "/assets/", json={
             "symbol": symbol, "name": name, "decimal_places": decimal_places,
         })
 
+    # Calls the activation or deactivation endpoint based on the requested state. A single client method keeps the UI independent of route-specific details.
     def set_asset_active(self, symbol: str, is_active: bool):
         action = "activate" if is_active else "deactivate"
         return self.request("PATCH", f"/assets/{symbol}/{action}")
 
+    # Requests an administrator-authorized compensating transaction using the original transaction ID and a unique reversal reference. The backend preserves the original postings and records the reversal.
     def reverse_transaction(self, transaction_id: int, reference: str):
         return self.request("POST", f"/transfers/{transaction_id}/reverse", json={"reference": reference})
 
+    # Retrieves a bounded set of administrative audit events. The backend verifies administrator access before exposing operational history.
     def audit_logs(self, limit: int = 100):
         return self.request("GET", "/admin/audit-logs", params={"limit": limit})
