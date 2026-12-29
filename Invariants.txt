@@ -25,7 +25,7 @@ This document records properties that must remain true as NKChain evolves. These
 
 7. **Financial amounts use exact decimal arithmetic.** Use Python `Decimal` and the database numeric type; do not use binary floating-point for monetary calculations or API serialization.
 
-8. **Asset precision is registry-controlled.** New postings must reference a registered, active asset and respect that asset's configured decimal places (0–18). Deactivating an asset prevents new postings but must not make historical balances unreadable.
+8. **Asset precision is registry-controlled.** New customer transfer and funding postings must reference a registered, active asset and respect that asset's configured decimal places (0–18). A compensating reversal reuses the original transaction's registered asset and postings, so it remains possible after deactivation. Deactivating an asset prevents new customer transfers/funding but must not make historical balances unreadable.
 
 9. **A posting must reference valid accounts and an asset.** Customer transfers may originate from and be sent to USER accounts only. SYSTEM accounts are reserved for controlled internal workflows.
 
