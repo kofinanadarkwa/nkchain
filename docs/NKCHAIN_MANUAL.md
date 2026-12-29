@@ -138,7 +138,7 @@ The service flushes the transaction and entries but does not commit. The API com
 
 A reversal is a new compensating transaction. It does not edit or delete the original entries.
 
-The reversal service validates the reversal reference, locks the original transaction, checks for an existing reversal, requires a completed original transaction, locks affected accounts in deterministic order, checks customer balances and creates new entries by swapping each original debit and credit. It then validates double-entry equality.
+The ledger service validates the reversal reference, locks the original transaction, checks for an existing reversal, requires a completed original transaction, locks affected accounts in deterministic order, checks customer balances and creates new entries by swapping each original debit and credit. It then validates double-entry equality.
 
 A unique constraint on reversal_of_id permits at most one reversal per original transaction. An exact retry with the same reversal reference returns the existing reversal; a different reference is rejected. The API records TRANSACTION_REVERSED in the audit log in the same commit as the reversal postings.
 
