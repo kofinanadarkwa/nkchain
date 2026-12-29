@@ -1,6 +1,6 @@
 # NKChain Manual
 
-Purpose: explain how to understand, configure, operate, test and safely evolve NKChain. This manual describes the repository as it exists now. It does not claim that NKChain broadcasts transactions to a public blockchain or has been deployed as a production payment network.
+Purpose: explain how to understand, configure, operate, test and safely evolve NKChain. This manual describes the repository as it exists now. Read [Invariants.txt](../Invariants.txt) alongside it for the financial, security, concurrency and transaction-boundary properties every change must preserve. It does not claim that NKChain broadcasts transactions to a public blockchain or has been deployed as a production payment network.
 
 ## 1. System overview
 
