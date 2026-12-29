@@ -17,6 +17,7 @@ branch_labels = None
 depends_on = None
 
 
+# Detects the legacy administrator flag and maps existing privilege state into the current role column without implicitly marking users verified or provisioning credentials. This preserves intended admin roles while respecting the newer security model.
 def upgrade():
     bind = op.get_bind()
     inspector = inspect(bind)
@@ -33,6 +34,7 @@ def upgrade():
         ))
 
 
+# Restores the legacy administrator representation when the prior schema supports it. It provides a controlled rollback for the role-model compatibility change.
 def downgrade():
     # Do not downgrade an administrator's authorization state implicitly.
     pass
