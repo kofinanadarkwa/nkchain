@@ -71,6 +71,6 @@ Why the separation matters
 - The terminal client cannot bypass the API by importing service functions.
 - Security checks remain on the backend even if a CLI command is bypassed.
 
-Refresh the diagram image separately to show core/security.py, all current
-routers, schemas, services, models, Alembic migrations and the API-owned
-transaction boundary.
+The current editable system architecture and interactive-client flow are
+maintained in docs/architecture.md. Keep those diagrams aligned with this
+layer description when backend boundaries change.
