@@ -107,6 +107,7 @@ def test_unverified_dashboard_home_menu_is_rendered_once(monkeypatch):
     monkeypatch.setattr(cli.Prompt, "ask", lambda *args, **kwargs: next(choices))
     monkeypatch.setattr(cli, "clear_token", lambda: None)
 
+    # Acts as a deterministic stand-in for NKChainClient so dashboard navigation can be tested without network calls or a running backend.
     class FakeClient:
         # Initializes the test double with the state needed by this dashboard scenario, avoiding a real HTTP client.
         def __init__(self, token=None):
@@ -134,6 +135,7 @@ def test_unverified_dashboard_home_menu_is_rendered_once(monkeypatch):
         def logout(self):
             return None
 
+        # Provides a no-op cleanup method matching the real client interface.
         def close(self):
             pass
 
@@ -161,10 +163,13 @@ def test_unverified_dashboard_rerenders_when_verification_changes(monkeypatch):
     monkeypatch.setattr(cli.Prompt, "ask", lambda *args, **kwargs: next(choices))
     monkeypatch.setattr(cli, "clear_token", lambda: None)
 
+    # Acts as a deterministic stand-in for NKChainClient so dashboard navigation can be tested without network calls or a running backend.
     class FakeClient:
+        # Initializes the test double with the state needed by this dashboard scenario, avoiding a real HTTP client.
         def __init__(self, token=None):
             self.me_calls = 0
 
+        # Returns the test profile or next verification state expected by the dashboard scenario.
         def me(self):
             self.me_calls += 1
             return {
@@ -175,12 +180,15 @@ def test_unverified_dashboard_rerenders_when_verification_changes(monkeypatch):
                 "is_admin": False,
             }
 
+        # Returns the scenario's permission set so the test can verify role-appropriate menu options.
         def permissions(self):
             return {"permissions": ["profile:read", "account:read"]}
 
+        # Records or simulates a successful logout without making a network request.
         def logout(self):
             return None
 
+        # Provides a no-op cleanup method matching the real client interface.
         def close(self):
             pass
 
@@ -213,10 +221,13 @@ def test_verified_dashboard_home_menu_is_rendered_once(monkeypatch, role, is_adm
     monkeypatch.setattr(cli.Prompt, "ask", lambda *args, **kwargs: next(choices))
     monkeypatch.setattr(cli, "clear_token", lambda: None)
 
+    # Acts as a deterministic stand-in for NKChainClient so dashboard navigation can be tested without network calls or a running backend.
     class FakeClient:
+        # Initializes the test double with the state needed by this dashboard scenario, avoiding a real HTTP client.
         def __init__(self, token=None):
             pass
 
+        # Returns the test profile or next verification state expected by the dashboard scenario.
         def me(self):
             return {
                 "id": 2,
@@ -226,6 +237,7 @@ def test_verified_dashboard_home_menu_is_rendered_once(monkeypatch, role, is_adm
                 "is_admin": is_admin,
             }
 
+        # Returns the scenario's permission set so the test can verify role-appropriate menu options.
         def permissions(self):
             permissions = [
                 "account:read",
@@ -242,12 +254,15 @@ def test_verified_dashboard_home_menu_is_rendered_once(monkeypatch, role, is_adm
                 ])
             return {"permissions": permissions}
 
+        # Returns a controlled asset list for the asset-discovery menu path.
         def list_assets(self):
             return [{"symbol": "SMOKE"}]
 
+        # Records or simulates a successful logout without making a network request.
         def logout(self):
             return None
 
+        # Provides a no-op cleanup method matching the real client interface.
         def close(self):
             pass
 
