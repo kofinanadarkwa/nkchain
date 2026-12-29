@@ -25,10 +25,12 @@ from client.session import get_token, save_token, clear_token
 console = Console()
 
 
+# Builds an API client using the token held by the OS credential manager. This keeps authenticated client construction consistent across dashboard operations.
 def _api():
     return NKChainClient(token=get_token())
 
 
+# Renders API responses as readable Rich panels and expands transaction entries into a structured posting table. Clear presentation helps users inspect financial evidence without changing backend data.
 def _show(value, title="NKChain"):
     """Render an API result as a Rich panel or a readable ledger-posting table."""
     if isinstance(value, dict) and isinstance(value.get("entries"), list):
@@ -59,6 +61,7 @@ def _show(value, title="NKChain"):
     console.print(Panel.fit(str(value), title=title, border_style="cyan"))
 
 
+# Validates a user's selection against the displayed options and optionally renders the menu. It centralizes navigation input so invalid choices cannot dispatch arbitrary actions.
 def _menu(
     title: str,
     options: list[tuple[str, str]],
@@ -95,6 +98,7 @@ def _menu(
         console.print("[yellow]Choose a displayed option.[/yellow]")
 
 
+# Runs the unauthenticated welcome flow, supports registration or sign-in, persists a successful login token, and then enters the authenticated dashboard. It keeps guest actions separate from verified financial operations.
 def _guest_then_dashboard():
     api = NKChainClient()
     try:
@@ -134,6 +138,7 @@ def _guest_then_dashboard():
     _dashboard()
 
 
+# Loads the current profile and permissions, then routes the user through customer or administrator workflows. It refreshes identity after verification changes and relies on backend authorization for every operation.
 def _dashboard():
     api = _api()
     try:
@@ -318,6 +323,7 @@ def _dashboard():
         api.close()
 
 
+# Starts the interactive-only terminal application, selecting the guest or authenticated entry point from the stored session. It rejects legacy direct-command arguments so the supported interface remains unambiguous.
 def main():
     """Start the interactive dashboard and reject removed command syntax."""
     if len(sys.argv) > 1:
