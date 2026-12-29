@@ -90,7 +90,7 @@ NKChain distinguishes USER and SYSTEM accounts. USER accounts have a user_id and
 
 Customer account ownership is derived from the authenticated user, not trusted from a client-supplied user_id. The EXTERNAL_FUNDING system account is initialized during application lifespan. Initialization checks for an existing account, rejects a conflicting account type, flushes new state and leaves commit ownership to the caller.
 
-Assets are stored in the Asset Registry. Each record has a normalized unique symbol, name, decimal precision and activation state. Precision is limited to 0–18 decimal places. New postings require an active asset. Historical balance reads may still resolve an inactive asset so deactivation does not hide financial history.
+Assets are stored in the Asset Registry. Each record has a normalized unique symbol, name, decimal precision and activation state. Precision is limited to 0–18 decimal places. New customer transfers and funding require an active asset. A compensating reversal is different: it reuses the original transaction's registered asset and entries, so it can still reverse historical activity after that asset has been deactivated. Historical balance reads may still resolve inactive assets so deactivation does not hide financial history.
 
 Amounts use Python Decimal and PostgreSQL NUMERIC(38,18). Binary floating-point should not be used for financial amounts.
 
