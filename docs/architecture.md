@@ -222,8 +222,7 @@ erDiagram
   that transaction. Unlike assets are never netted against each other.
 - Amounts use Python `Decimal` and PostgreSQL `NUMERIC(38,18)`; the asset
   registry supplies each asset's permitted fractional precision.
-- Deactivating an asset blocks new postings but does not erase its metadata
-  or historical balance visibility.
+- Deactivating an asset blocks new customer transfers and funding but does not erase its metadata or historical balance visibility. A compensating reversal may still reuse the original registered asset, even when inactive.
 - Ledger entries are protected against updates/deletes by a PostgreSQL
   append-only trigger. Corrections are represented by new transactions.
 
