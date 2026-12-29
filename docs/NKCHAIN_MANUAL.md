@@ -255,6 +255,8 @@ The health endpoint is a simple application response; it is not a complete depen
 
 - ../README.md
 - database-migration-runbook.md
+- demo-runbook.md — repeatable API/CLI demonstration and PostgreSQL verification.
+- interview-walkthrough.md — engineering explanations and presentation structure.
 - ../Invariants.txt
 - ../NKChain Directory and File Reference.txt
 - ../NKChain_Directory_Structure.txt
