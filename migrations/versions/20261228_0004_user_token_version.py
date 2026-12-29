@@ -18,6 +18,7 @@ branch_labels = None
 depends_on = None
 
 
+# Adds token_version to existing user tables when it is missing, while remaining safe on fresh schemas where current metadata may already include it. This enables immediate invalidation of previously issued JWT sessions.
 def upgrade():
     # Revision 0001 uses current model metadata to create missing tables on a
     # fresh install. In that path token_version already exists; older existing
@@ -30,6 +31,7 @@ def upgrade():
         )
 
 
+# Removes token_version when rolling back this revision. This is a schema rollback only and should be coordinated with the application version that reads the field.
 def downgrade():
     # Removing this field would disable account-wide session invalidation.
     # Keep it during downgrade rather than silently weakening authentication.
