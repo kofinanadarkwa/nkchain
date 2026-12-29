@@ -9,6 +9,7 @@ from app.main import app
 from app.models import User
 
 
+# Creates a user with a chosen role and verification state for authentication and administrator integration scenarios.
 def make_user(db, username, role="CUSTOMER", verified=True):
     user = User(username=username, role=role, is_verified=verified)
     db.add(user)
@@ -17,6 +18,7 @@ def make_user(db, username, role="CUSTOMER", verified=True):
     return user
 
 
+# Verifies login returns a token, profile and permissions derived from the user's current state.
 def test_login_returns_profile_and_permissions(client, db):
     user = User(
         username="auth_workflow_customer",
@@ -36,6 +38,7 @@ def test_login_returns_profile_and_permissions(client, db):
     assert body["access_token"]
 
 
+# Verifies unverified users receive only profile access and cannot be granted financial capabilities by the client.
 def test_unverified_user_gets_profile_only_permissions(client, db, auth_headers):
     user = make_user(db, "pending_auth_workflow", verified=False)
     app.dependency_overrides.pop(get_current_user, None)
@@ -46,6 +49,7 @@ def test_unverified_user_gets_profile_only_permissions(client, db, auth_headers)
     assert client.get("/accounts/", headers=headers).status_code == 403
 
 
+# Verifies logout persists token revocation so the same bearer token is rejected afterward.
 def test_logout_revokes_current_token(client, db, auth_headers):
     user = make_user(db, "logout_auth_workflow")
     app.dependency_overrides.pop(get_current_user, None)
@@ -55,6 +59,7 @@ def test_logout_revokes_current_token(client, db, auth_headers):
     assert client.get("/auth/me", headers=headers).status_code == 401
 
 
+# Verifies a verified administrator can change another user's verification state and that the action is recorded in the audit log.
 def test_verified_admin_can_verify_user_and_audit_action(client, db, auth_headers):
     admin = make_user(db, "verified_auth_admin", role="ADMIN")
     customer = make_user(db, "awaiting_auth", verified=False)
@@ -72,6 +77,7 @@ def test_verified_admin_can_verify_user_and_audit_action(client, db, auth_header
     assert logs.json()[0]["action"] == "USER_VERIFICATION_CHANGED"
 
 
+# Verifies an administrator password reset increments token_version and invalidates previously issued sessions.
 def test_admin_password_provisioning_revokes_existing_sessions(client, db, auth_headers):
     admin = make_user(db, "password_reset_admin", role="ADMIN")
     customer = make_user(db, "password_reset_customer")
@@ -103,6 +109,7 @@ def test_admin_password_provisioning_revokes_existing_sessions(client, db, auth_
     ).status_code == 200
 
 
+# Verifies trusted local administrator provisioning invalidates all earlier sessions for the affected user.
 def test_operator_admin_provisioning_invalidates_old_sessions(client, db):
     """Elevating a customer must not silently elevate an already-issued JWT."""
     from app.core.security import create_access_token
@@ -127,6 +134,7 @@ def test_operator_admin_provisioning_invalidates_old_sessions(client, db):
     assert current.json()["role"] == "ADMIN"
 
 
+# Verifies trusted local password recovery invalidates existing sessions without relying on an API login flow.
 def test_operator_password_reset_invalidates_old_sessions(client, db):
     """The local password-reset utility must revoke sessions as well as API resets."""
     from app.core.security import create_access_token
