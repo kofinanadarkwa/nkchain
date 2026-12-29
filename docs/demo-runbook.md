@@ -270,6 +270,26 @@ $admin = Invoke-RestMethod -Method Post -Uri "$base/auth/login" `
 $adminHeaders = @{ Authorization = "Bearer $($admin.access_token)" }
 ```
 
+Before verification, sign in as Alice and show that authentication alone
+does not grant customer-operation access:
+
+```powershell
+$pendingLogin = Invoke-RestMethod -Method Post -Uri "$base/auth/login" `
+  -ContentType "application/json" `
+  -Body (@{ username = "demo_alice"; password = "DemoAlice-Password-2026!" } | ConvertTo-Json)
+$pendingHeaders = @{ Authorization = "Bearer $($pendingLogin.access_token)" }
+Invoke-RestMethod -Method Get -Uri "$base/auth/me" -Headers $pendingHeaders
+try {
+  Invoke-RestMethod -Method Get -Uri "$base/accounts/" -Headers $pendingHeaders
+  throw "Verification check failed: unverified user accessed accounts."
+} catch {
+  if ($_.Exception.Response.StatusCode.value__ -ne 403) { throw }
+  "Expected 403: account operations require verification."
+}
+```
+
+A bad password should return HTTP 401 with `Invalid username or password`.
+
 Verify both customers:
 
 ```powershell
