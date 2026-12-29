@@ -276,8 +276,9 @@ database. The key checkpoints are:
 8. SQL queries confirm the resulting balances and per-asset equality.
 
 The concurrency tests use independent database sessions and a barrier to
-create overlapping requests. A sequential retry in the CLI is not evidence
-of a concurrent race.
+create overlapping service operations. They demonstrate database locking,
+not a full external HTTP load test. A sequential retry in the CLI is not
+evidence of a concurrent race.
 
 ## 10. Suggested 7-minute interview structure
 
