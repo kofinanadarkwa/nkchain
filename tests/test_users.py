@@ -23,12 +23,14 @@ from app.models import User
 
 
 @pytest.fixture
+# Creates a FastAPI test client whose database dependency and authenticated principal are overridden for isolated user API tests.
 def client(db):
     """
     Overrides the database dependency so API requests use
     the isolated test database session from conftest.py.
     """
 
+    # Yields the test database session to API requests so test mutations remain inside the fixture-managed database.
     def override_get_db():
         try:
             yield db
@@ -46,6 +48,7 @@ def client(db):
         app.dependency_overrides.clear()
 
 
+# Verifies a user can be created through the HTTP endpoint and that the resulting identity is persisted with safe response fields.
 def test_api_create_user(client, db):
     """
     Verifies that a user can be created successfully
@@ -78,6 +81,7 @@ def test_api_create_user(client, db):
     assert user.username == "new_test_user"
 
 
+# Verifies username uniqueness is enforced and duplicate registration returns HTTP 409.
 def test_api_create_user_rejects_duplicate_username(client):
     """
     Verifies that duplicate usernames are rejected
@@ -101,6 +105,7 @@ def test_api_create_user_rejects_duplicate_username(client):
     )
 
 
+# Verifies Pydantic rejects a request that omits the required username.
 def test_api_create_user_rejects_missing_username(client):
     """
     Verifies that requests without a username fail
@@ -112,6 +117,7 @@ def test_api_create_user_rejects_missing_username(client):
     assert response.status_code == 422
 
 
+# Verifies the schema's maximum username length is enforced before persistence.
 def test_api_create_user_rejects_username_longer_than_50_characters(client):
     """
     Verifies that usernames exceeding the 50-character limit
@@ -128,6 +134,7 @@ def test_api_create_user_rejects_username_longer_than_50_characters(client):
     assert response.status_code == 422
 
 
+# Verifies the administrator user-list endpoint returns registered users in stable ID order.
 def test_api_list_users(client, db):
     """
     Verifies that all registered users are returned
@@ -160,6 +167,7 @@ def test_api_list_users(client, db):
     ]
 
 
+# Verifies an empty user table returns a successful empty collection.
 def test_api_list_users_returns_empty_list(client):
     """
     Verifies that an empty users table returns
