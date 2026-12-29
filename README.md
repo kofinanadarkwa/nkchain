@@ -34,7 +34,7 @@ The client never imports backend services or connects directly to PostgreSQL. AP
 - Every completed transaction balances debits and credits separately for each asset.
 - Each ledger entry has exactly one positive side: debit or credit.
 - Posted ledger entries are append-only; corrections use compensating postings.
-- New postings require an active registered asset and respect configured precision.
+- New customer transfer and funding postings require an active registered asset and respect configured precision; reversals can compensate historical postings even after an asset is deactivated.
 - Customer transfers only involve USER accounts.
 - Account rows are locked in ascending ID order before spend checks.
 - A transfer reference is bound to a normalized request fingerprint.
