@@ -8,16 +8,19 @@
 from pydantic import BaseModel, ConfigDict, Field
 
 
+# Validates new asset metadata, including symbol/name lengths and supported decimal precision. Rejecting invalid registry input at the boundary prevents inconsistent asset definitions.
 class AssetCreate(BaseModel):
     symbol: str = Field(min_length=1, max_length=20)
     name: str = Field(min_length=1, max_length=100)
     decimal_places: int = Field(ge=0, le=18)
 
 
+# Defines the boolean activation-state request used by administrator asset lifecycle routes.
 class AssetStatusUpdate(BaseModel):
     is_active: bool
 
 
+# Defines the asset metadata exposed to clients, including whether it is active. This lets clients discover supported assets without accessing persistence internals.
 class AssetResponse(BaseModel):
     id: int
     symbol: str
