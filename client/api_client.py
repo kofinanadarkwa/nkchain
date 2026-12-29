@@ -1,9 +1,9 @@
 # NKCHAIN FILE SUMMARY
 # Purpose: Shared HTTPX adapter for every CLI workflow.
-# Why this file matters: one adapter keeps endpoint paths, methods, payloads, auth headers, timeouts and error translation consistent across interactive and automation modes.
+# Why this file matters: one adapter keeps endpoint paths, methods, payloads, auth headers, timeouts and error translation consistent across interactive workflows.
 # Keep this module within its layer; cross-layer policy belongs at the owning boundary.
 
-"""Shared HTTPX adapter for the interactive and direct-command CLI."""
+"""Shared HTTPX adapter for the interactive terminal client."""
 from uuid import uuid4
 import httpx
 from client.config import API_BASE_URL, REQUEST_TIMEOUT
