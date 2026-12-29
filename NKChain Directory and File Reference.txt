@@ -85,12 +85,12 @@ ARCHITECTURE DIAGRAMS AND SUPPORTING NOTES
 ------------------------------------------
 
 Diagram images/
-    Contains the three architecture images:
+    Contains three legacy architecture JPEG snapshots:
     - NKChain Cryptocurrency Ledger and Settlement Backend.jpeg
     - NKChain Financial Transfer Processing and Settlement Flow.jpeg
     - NKChain Software Project Directory Architecture.jpeg
-    Why it matters: communicates system structure visually. The images were
-    intentionally not changed in this documentation update.
+    Why it matters: retains historical visual references. Current editable
+    system and CLI-flow diagrams are maintained in docs/architecture.md.
 
 File and Folder structure/
     Contains textual companion notes for:
@@ -299,26 +299,26 @@ client/__init__.py
     Why it matters: supports module execution and package imports.
 
 client/main.py
-    Rich interactive dashboard and Typer direct-command interface, including
+    Rich interactive dashboard, including
     role-aware menus, client-side permission checks and output rendering.
     Why it matters: provides both human-friendly and automation workflows
     without duplicating the backend business rules.
 
 client/api_client.py
-    Shared HTTPX adapter for authentication, accounts, assets, transfers,
-    balances and administration.
+    Shared HTTPX adapter for interactive authentication, accounts, assets,
+    transfers, balances and administrator operations.
     Why it matters: centralizes HTTP methods, URLs, payloads, bearer headers,
-    timeouts and error translation for both CLI modes.
+    timeouts and error translation.
 
 client/config.py
     Loads API base URL and request timeout from environment configuration.
     Why it matters: keeps deployment-specific values out of command logic.
 
 client/session.py
-    Reads headless tokens from NKCHAIN_ACCESS_TOKEN and otherwise stores
-    interactive tokens in the operating-system credential manager.
-    Why it matters: avoids plaintext token files and supports automation
-    without changing the HTTP adapter.
+    Stores and retrieves interactive bearer tokens through the operating-system
+    credential manager.
+    Why it matters: avoids plaintext token files and aligns session handling
+    with the menu-driven client.
 
 DATABASE MIGRATIONS — migrations/
 ---------------------------------
@@ -402,14 +402,13 @@ tests/test_auth_assets.py
     Why it matters: verifies the identity boundary and asset visibility rules.
 
 tests/test_cli.py
-    Interactive and direct CLI behavior.
-    Why it matters: protects user-facing navigation, command behavior and
-    output/permission handling.
+    Interactive dashboard behavior.
+    Why it matters: protects guided navigation, menu state and user-facing
+    workflows.
 
-tests/test_hybrid_auth_admin.py
-    Hybrid session, verification, role and administrator workflows.
-    Why it matters: verifies that menus and commands align with server-side
-    permissions while the backend remains authoritative.
+tests/test_auth_admin_workflows.py
+    Authentication, session invalidation, verification, role and administrator API workflows.
+    Why it matters: protects server-side security and privileged operations.
 
 tests/test_initialization.py
     EXTERNAL_FUNDING initialization and caller-owned transaction behavior.
