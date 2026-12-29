@@ -25,6 +25,7 @@ config.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
 target_metadata = Base.metadata
 
 
+# Configures Alembic to emit migration SQL without opening a live database connection. This supports review and controlled offline deployment workflows.
 def run_migrations_offline():
     context.configure(url=url, target_metadata=target_metadata, literal_binds=True,
                       dialect_opts={"paramstyle": "named"}, compare_type=True)
@@ -32,6 +33,7 @@ def run_migrations_offline():
         context.run_migrations()
 
 
+# Creates a live SQLAlchemy connection and runs Alembic revisions against the configured database. It is the executable migration path used to evolve deployed schemas.
 def run_migrations_online():
     connectable = engine_from_config(
         config.get_section(config.config_ini_section), prefix="sqlalchemy.",
