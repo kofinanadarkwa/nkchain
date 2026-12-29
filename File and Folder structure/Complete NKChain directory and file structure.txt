@@ -122,7 +122,11 @@ nkchain/
 │   ├── Screenshot 2026-12-08 104638.png
 │   ├── Screenshot 2026-12-08 143357.png
 │   ├── Screenshot 2026-12-08 203725.png
-│   └── Screenshot 2026-12-08 204308.png
+│   ├── Screenshot 2026-12-08 204308.png
+│   ├── Screenshot 2026-12-29 083724.png
+│   ├── Screenshot 2026-12-29 083745.png
+│   ├── Screenshot 2026-12-29 084243.png
+│   └── Screenshot 2026-12-29 084312.png
 │
 └── tests/
     ├── conftest.py

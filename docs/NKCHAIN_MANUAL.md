@@ -1,6 +1,6 @@
 # NKChain Manual
 
-Purpose: explain how to understand, configure, operate, test and safely evolve NKChain. This manual describes the repository as it exists now. It does not claim that NKChain broadcasts transactions to a public blockchain or has been deployed as a production payment network.
+Purpose: explain how to understand, configure, operate, test and safely evolve NKChain. This manual describes the repository as it exists now. Read [Invariants.txt](../Invariants.txt) alongside it for the financial, security, concurrency and transaction-boundary properties every change must preserve. It does not claim that NKChain broadcasts transactions to a public blockchain or has been deployed as a production payment network.
 
 ## 1. System overview
 
@@ -26,7 +26,7 @@ The client communicates with the backend over HTTP through one HTTPX adapter. It
 - scripts/: trusted local operator utilities and populated-legacy migration verification.
 - tests/: backend, API, CLI, security and client-contract tests.
 - docs/: this manual and database operations documentation.
-- challenges I faced and how I solved them/: historical engineering challenge and resolution notes. Treat them as project history and verify current source before relying on an old workaround.\n- challenges I faced and how I solved them/: historical engineering challenge and resolution notes. Treat them as project history and verify current source before relying on an old workaround.
+- challenges I faced and how I solved them/: historical engineering challenge and resolution notes. Treat them as project history and verify current source before relying on an old workaround.
 - File and Folder structure/: text notes accompanying architecture diagrams.
 - Diagram images/: architecture images; image refresh is maintained separately.
 - screenshots/: captured application/CLI examples.
@@ -138,7 +138,7 @@ The service flushes the transaction and entries but does not commit. The API com
 
 A reversal is a new compensating transaction. It does not edit or delete the original entries.
 
-The reversal service validates the reversal reference, locks the original transaction, checks for an existing reversal, requires a completed original transaction, locks affected accounts in deterministic order, checks customer balances and creates new entries by swapping each original debit and credit. It then validates double-entry equality.
+The ledger service validates the reversal reference, locks the original transaction, checks for an existing reversal, requires a completed original transaction, locks affected accounts in deterministic order, checks customer balances and creates new entries by swapping each original debit and credit. It then validates double-entry equality.
 
 A unique constraint on reversal_of_id permits at most one reversal per original transaction. An exact retry with the same reversal reference returns the existing reversal; a different reference is rejected. The API records TRANSACTION_REVERSED in the audit log in the same commit as the reversal postings.
 
