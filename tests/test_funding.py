@@ -45,10 +45,12 @@ def funding_client(db, funding_context):
 
     app.dependency_overrides[get_db] = override_get_db
     app.dependency_overrides[get_current_user] = lambda: identity["user"]
-    with TestClient(app) as client:
-        client.identity = identity
+    client = TestClient(app)
+    client.identity = identity
+    try:
         yield client
-    app.dependency_overrides.clear()
+    finally:
+        app.dependency_overrides.clear()
 
 
 def _payload(account_id, amount="100.00", reference="admin-funding-001"):
