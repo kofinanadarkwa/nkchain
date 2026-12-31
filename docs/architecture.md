@@ -288,6 +288,7 @@ flowchart TD
 ```mermaid
 flowchart TD
     UI["Admin selects System funding<br/>account · asset · amount · reference"]
+    LIST["GET /admin/accounts<br/>List USER accounts for admin selection"]
     API["POST /admin/funding"]
     AUTH["Require verified administrator"]
     SCHEMA["Validate positive Decimal, account ID,<br/>asset symbol and stable reference"]
@@ -303,7 +304,7 @@ flowchart TD
     CONFLICT["Reject changed reference payload"]
     FAIL["Reject / rollback"]
 
-    UI --> API --> AUTH --> SCHEMA --> SERVICE --> LOCK --> EXIST
+    UI --> LIST --> API --> AUTH --> SCHEMA --> SERVICE --> LOCK --> EXIST
     EXIST -->|Yes| MATCH
     MATCH -->|Yes| RETURN
     MATCH -->|No| CONFLICT
