@@ -48,6 +48,7 @@ def funding_context(db):
 def funding_client(db, funding_context):
     """Bind requests to the isolated test DB and a replaceable authenticated identity."""
     identity = {"user": funding_context[0]}
+    previous_overrides = app.dependency_overrides.copy()
 
     def override_get_db():
         yield db
@@ -60,6 +61,7 @@ def funding_client(db, funding_context):
         yield client
     finally:
         app.dependency_overrides.clear()
+        app.dependency_overrides.update(previous_overrides)
 
 
 def _payload(account_id, amount="100.00", reference="admin-funding-001"):
