@@ -281,6 +281,11 @@ def _dashboard():
                         if Confirm.ask("Deactivate " + symbol + "?", default=False):
                             _show(api.set_asset_active(symbol, False))
                 elif selected == "System funding":
+                    fundable_accounts = api.list_fundable_accounts()
+                    _show(fundable_accounts, "Customer accounts eligible for funding")
+                    if not fundable_accounts:
+                        console.print("[yellow]No customer accounts are available for funding.[/yellow]")
+                        continue
                     account_id = IntPrompt.ask("Customer account ID")
                     asset = Prompt.ask("Registered asset symbol").strip().upper()
                     amount = Prompt.ask("Funding amount")
