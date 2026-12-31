@@ -390,7 +390,23 @@ ORDER BY audit.created_at DESC;
 
 Expected: one reversal row linked to the original transaction and one
 `TRANSACTION_REVERSED` event identifying the administrator and reversal
-transaction ID.
+transaction ID. The funding event should also appear as `ACCOUNT_FUNDED`:
+
+```sql
+SELECT actor.username AS administrator,
+       audit.action,
+       audit.target_id AS customer_account_id,
+       audit.details,
+       audit.created_at
+FROM audit_logs AS audit
+JOIN users AS actor ON actor.id = audit.actor_user_id
+WHERE audit.action = 'ACCOUNT_FUNDED'
+  AND audit.details->>'reference' = 'DEMO-FUNDING-001'
+ORDER BY audit.created_at DESC;
+```
+
+Expected: one row identifying the administrator, Alice's account, asset,
+amount, funding reference and transaction ID.
 
 ### 12.4 Verify the append-only trigger exists
 
