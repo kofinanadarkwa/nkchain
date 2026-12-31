@@ -1,3 +1,8 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Administrator funding request identity and idempotency orchestration.
+# Why this file matters: a lost API response must not cause the same initial customer credit to be posted twice.
+# Keep financial debit/credit construction in ledger_service; this module owns reference identity.
+
 """Administrator-triggered funding request identity and retry safety.
 
 The ledger service owns the accounting postings. This service serializes
@@ -14,6 +19,7 @@ from app.models.ledger.transaction import LedgerTransaction
 from app.services.ledger_service import fund_account
 
 
+# Produces a canonical hash of the target account, normalized asset and exact amount. The hash distinguishes a safe retry from an attempt to reuse a reference for a different credit.
 def _funding_fingerprint(account_id: int, asset: str, amount: Decimal) -> str:
     amount_text = format(amount, "f")
     if "." in amount_text:
@@ -52,6 +58,7 @@ def fund_user_account(
         byteorder="big",
         signed=True,
     )
+    # Serialize concurrent submissions sharing this funding reference before checking whether it already exists.
     db.execute(
         text("SELECT pg_advisory_xact_lock(:lock_key)"),
         {"lock_key": lock_key},
@@ -69,6 +76,7 @@ def fund_user_account(
             )
         return existing
 
+    # Delegate all posting construction, asset precision and account-type checks to the existing ledger service.
     transaction = fund_account(
         db=db,
         account_id=account_id,
