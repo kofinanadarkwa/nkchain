@@ -16,7 +16,7 @@ real funds.
 - Keep `DATABASE_URL` pointed at that demo database.
 - Keep `TEST_DATABASE_URL` pointed at a different, dedicated test database.
 - Configure a stable `JWT_SECRET_KEY` of at least 32 characters.
-- Never run the demo funding helper against production or a valuable database.
+- Use the administrator funding menu only against the intended demo environment; it creates real ledger rows in the selected database.
 - Run all commands from the repository root in the activated virtual environment.
 
 Create the empty `nkchain_demo` database using pgAdmin or your normal local
@@ -118,34 +118,36 @@ account 1, Alice's first account is 2 and Bob's first account is 3. Treat the
 IDs shown by the UI as authoritative; do not assume these values if the
 database has been reused.
 
-## 6. Seed Alice's opening balance
+## 6. Fund Alice's opening balance through the administrator UI
 
-**This is the one setup operation that is not currently exposed in the
-interactive UI.** The current product has no customer-facing funding menu.
-For this controlled demo, use the repository's local
-`funding_smoke_test.py` helper to create an internal ledger funding entry.
+Funding is now an administrator-only interactive operation; the old
+fixed-ID funding helper is no longer part of the demonstration workflow.
 
-The helper is deliberately fixed to account ID 2, asset `ADMINTEST`, amount
-100 and reference `FUNDING-SMOKE-001`. Only run it after confirming all of
-the following:
+While signed in as the verified administrator:
 
-- `DATABASE_URL` points to the disposable `nkchain_demo` database.
-- Alice's account ID is exactly 2.
-- `ADMINTEST` exists and is active.
-- The funding reference has not already been used.
+1. Open **System funding** from the administrator dashboard.
+2. Enter Alice's customer account ID (confirm it from the account list).
+3. Enter asset symbol `ADMINTEST`.
+4. Enter amount `100.00`.
+5. Enter unique reference `DEMO-FUNDING-001`.
+6. Review the funding summary. Confirm the target account, asset, amount,
+   reference and `EXTERNAL_FUNDING` source.
+7. Confirm the operation.
 
-Then run:
+Expected result: a completed funding transaction with a transaction ID.
+Sign in as Alice, open **Balances**, and confirm that her balance is 100.00
+`ADMINTEST`. The administrator can also open **Administrative audit log**
+and show the `ACCOUNT_FUNDED` event with the administrator actor, account,
+asset, amount, reference and transaction ID.
 
-```powershell
-python funding_smoke_test.py
-```
-
-Confirm Alice's balance using **Balances** in her interactive session. It
-should show 100.00 `ADMINTEST`. This is an internal ledger bootstrap entry,
-not evidence of a real-world deposit. The helper's fixed reference prevents
-accidental duplicate funding. To repeat the walkthrough, recreate the
-disposable demo database and repeat the setup; do not bypass the duplicate
-reference safeguard.
+Funding is an internal ledger operation: Alice receives a debit and
+`EXTERNAL_FUNDING` receives the equal credit. It does not represent a real
+bank deposit, blockchain transfer or external custody-provider event.
+Submitting the exact same account, asset, amount and reference again returns
+the existing funding transaction. Reusing that reference with a changed
+amount or target account is rejected with HTTP 409. To repeat the walkthrough,
+use a newly recreated disposable demo database or a new unique funding
+reference; never delete or rewrite ledger entries to reset balances.
 
 ## 7. Demonstrate authentication and account ownership
 
@@ -346,7 +348,7 @@ SELECT tx.id,
 FROM ledger_transactions AS tx
 JOIN ledger_entries AS entry ON entry.transaction_id = tx.id
 JOIN assets AS asset ON asset.id = entry.asset_id
-WHERE tx.reference IN ('FUNDING-SMOKE-001',
+WHERE tx.reference IN ('DEMO-FUNDING-001',
                        'DEMO-TRANSFER-001',
                        'DEMO-REVERSAL-001')
 GROUP BY tx.id, tx.reference, asset.symbol
