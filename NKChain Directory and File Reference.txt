@@ -435,6 +435,11 @@ tests/test_transfers.py
     compensating reversals.
     Why it matters: protects against duplicate or invalid financial movement.
 
+tests/test_funding.py
+    Verified-administrator funding authorization, account selection, balanced
+    postings, audit attribution, reference idempotency and concurrency.
+    Why it matters: protects the privileged internal funding pathway.
+
 tests/test_users.py
     User creation and user-management behavior.
     Why it matters: protects identity lifecycle and administrator controls.
