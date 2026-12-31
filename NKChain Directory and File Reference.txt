@@ -148,7 +148,7 @@ app/api/transfers.py
     commits, and keeps internal system-account identifiers out of responses.
 
 app/api/admin.py
-    Verified-administrator system funding and audit-log retrieval.
+    Verified-administrator customer-account discovery, system funding and audit-log retrieval.
     Why it matters: exposes controlled internal funding through the ledger service,
     records actor attribution atomically and provides bounded audit-history access.
 
