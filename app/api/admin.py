@@ -19,6 +19,31 @@ from sqlalchemy.exc import IntegrityError
 router = APIRouter(prefix="/admin", tags=["Administration"])
 
 
+
+@router.get("/accounts")
+# Lists customer USER accounts and their usernames for the verified administrator funding workflow. It exposes no ledger balance or SYSTEM account details and never makes this administrative view available to customers.
+def list_fundable_accounts(
+    db: Session = Depends(get_db),
+    _admin: User = Depends(require_verified_admin),
+):
+    rows = (
+        db.query(Account, User.username)
+        .join(User, User.id == Account.user_id)
+        .filter(Account.account_type == "USER")
+        .order_by(User.username.asc(), Account.id.asc())
+        .all()
+    )
+    return [
+        {
+            "account_id": account.id,
+            "user_id": account.user_id,
+            "username": username,
+            "account_type": account.account_type,
+        }
+        for account, username in rows
+    ]
+
+
 @router.post("/funding", response_model=TransferResponse)
 # Allows only a verified administrator to credit a USER account through the reserved EXTERNAL_FUNDING system account. The funding transaction and attributable audit event share one atomic commit.
 def create_system_funding(
