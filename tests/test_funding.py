@@ -60,6 +60,7 @@ def funding_client(db, funding_context):
     try:
         yield client
     finally:
+        client.close()
         app.dependency_overrides.clear()
         app.dependency_overrides.update(previous_overrides)
 
