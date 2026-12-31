@@ -149,6 +149,12 @@ class NKChainClient:
     def reverse_transaction(self, transaction_id: int, reference: str):
         return self.request("POST", f"/transfers/{transaction_id}/reverse", json={"reference": reference})
 
+    # Requests a system-funded credit to a customer account. The API requires a verified administrator and records the financial event and audit attribution atomically.
+    def fund_user_account(self, account_id: int, asset: str, amount: str, reference: str):
+        return self.request("POST", "/admin/funding", json={
+            "account_id": account_id, "asset": asset, "amount": amount, "reference": reference,
+        })
+
     # Retrieves a bounded set of administrative audit events. The backend verifies administrator access before exposing operational history.
     def audit_logs(self, limit: int = 100):
         return self.request("GET", "/admin/audit-logs", params={"limit": limit})
