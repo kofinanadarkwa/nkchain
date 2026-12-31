@@ -136,10 +136,11 @@ While signed in as the verified administrator:
 8. Confirm the operation.
 
 Expected result: a completed funding transaction with a transaction ID.
-Sign in as Alice, open **Balances**, and confirm that her balance is 100.00
-`ADMINTEST`. The administrator can also open **Administrative audit log**
-and show the `ACCOUNT_FUNDED` event with the administrator actor, account,
-asset, amount, reference and transaction ID.
+Before signing out, open **Administrative audit log** and show the
+`ACCOUNT_FUNDED` event with the administrator actor, account, asset, amount,
+reference and transaction ID. Then sign out as administrator, sign in as
+Alice, open **Balances**, and confirm that her balance is 100.00 `ADMINTEST`.
+Continue with section 7 while Alice is signed in.
 
 Funding is an internal ledger operation: Alice receives a debit and
 `EXTERNAL_FUNDING` receives the equal credit. It does not represent a real
@@ -153,7 +154,8 @@ rewrite ledger entries to reset balances.
 
 ## 7. Demonstrate authentication and account ownership
 
-1. Sign in as Alice and show her verified customer dashboard.
+1. If you are not already signed in as Alice from the funding step, sign in
+   now and show her verified customer dashboard.
 2. Open **Profile and security** to show the authenticated identity and
    available permissions.
 3. Open **Accounts → List my accounts** and show Alice's account.
