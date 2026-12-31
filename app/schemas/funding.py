@@ -1,9 +1,15 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Validate administrator system-funding requests at the HTTP boundary.
+# Why this file matters: prevents malformed account, asset, amount and reference values reaching financial services.
+# Keep business posting rules in services, not in this schema.
+
 """Validated request contract for administrator system funding."""
 from decimal import Decimal
 
 from pydantic import BaseModel, Field, field_validator
 
 
+# Defines the exact caller-controlled fields for one customer funding instruction. The API supplies administrator identity from authentication rather than accepting it in this payload.
 class FundingCreate(BaseModel):
     account_id: int = Field(gt=0)
     asset: str = Field(min_length=1, max_length=20)
