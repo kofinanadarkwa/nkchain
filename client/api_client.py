@@ -149,6 +149,10 @@ class NKChainClient:
     def reverse_transaction(self, transaction_id: int, reference: str):
         return self.request("POST", f"/transfers/{transaction_id}/reverse", json={"reference": reference})
 
+    # Lists USER accounts and usernames visible to a verified administrator so the funding menu can identify a target without relying on guessed account IDs.
+    def list_fundable_accounts(self):
+        return self.request("GET", "/admin/accounts")
+
     # Requests a system-funded credit to a customer account. The API requires a verified administrator and records the financial event and audit attribution atomically.
     def fund_user_account(self, account_id: int, asset: str, amount: str, reference: str):
         return self.request("POST", "/admin/funding", json={
