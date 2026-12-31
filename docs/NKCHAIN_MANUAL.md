@@ -115,7 +115,7 @@ Database constraints ensure each entry has non-negative values and exactly one p
 
 ### Administrator system funding
 
-A verified administrator can initiate customer-account funding through the interactive **System funding** menu. The UI submits a request to `POST /admin/funding`; the API independently requires a verified administrator and accepts only USER accounts. The service routes the operation through the existing `fund_account()` ledger mechanism: the customer receives a debit and the reserved `EXTERNAL_FUNDING` system account receives the matching credit. Both postings balance per asset and commit atomically with an `ACCOUNT_FUNDED` audit event identifying the administrator, customer account, amount, asset, reference and transaction ID.
+A verified administrator can inspect eligible USER accounts through `GET /admin/accounts` and initiate customer-account funding through the interactive **System funding** menu. The UI displays account IDs with usernames, then submits a request to `POST /admin/funding`; the API independently requires a verified administrator and accepts only USER accounts. The service routes the operation through the existing `fund_account()` ledger mechanism: the customer receives a debit and the reserved `EXTERNAL_FUNDING` system account receives the matching credit. Both postings balance per asset and commit atomically with an `ACCOUNT_FUNDED` audit event identifying the administrator, customer account, amount, asset, reference and transaction ID.
 
 Funding references are fingerprint-bound to the account, asset and amount and protected by a transaction-scoped PostgreSQL advisory lock. An identical retry returns the original transaction; reusing the reference with a changed payload returns HTTP 409. New funding requires an active registered asset and valid configured precision. This is an internal ledger funding mechanism, not an external bank, blockchain or custody-provider integration.
 
@@ -173,6 +173,7 @@ The OpenAPI document is available at /docs when the backend is running.
 | GET/POST /transfers/ | List/create transfers | Verified user |
 | GET /transfers/{reference} | Participant-visible transaction postings | Verified participant |
 | POST /transfers/{id}/reverse | Compensating reversal | Verified admin |
+| GET /admin/accounts | List customer USER accounts for funding selection | Verified admin |
 | POST /admin/funding | Credit a customer account through EXTERNAL_FUNDING | Verified admin |
 | GET /admin/audit-logs | Read audit trail | Verified admin |
 
