@@ -31,21 +31,23 @@ This document records properties that must remain true as NKChain evolves. These
 
 10. **System and customer account identities are mutually exclusive.** A USER account has a customer owner and no system code. A SYSTEM account has no customer owner and must have a system code. Database constraints enforce this distinction.
 
-11. **System funding is balanced.** Funding through the internal `EXTERNAL_FUNDING` workflow records the customer-side debit and the offsetting system-side credit for the same asset and amount.
+11. **System funding is balanced and administrator-controlled.** Only a verified administrator may initiate customer funding through the API. The customer-side debit and offsetting `EXTERNAL_FUNDING` system credit use the same asset and amount.
+12. **Funding references are idempotent.** A stable funding reference is fingerprint-bound to the customer account, asset and amount. An identical retry returns the original funding transaction; changed payload reuse is rejected.
+13. **Funding is attributable.** Each successful funding transaction has an `ACCOUNT_FUNDED` audit event identifying the administrator, target account, asset, amount, reference and ledger transaction. The audit event and ledger posting commit together.
 
 ## 2. Transfer identity, idempotency and concurrency
 
-12. **A transfer reference identifies one request.** The normalized sender account, receiver account, asset symbol and amount are fingerprinted and stored with the transfer.
+14. **A transfer reference identifies one request.** The normalized sender account, receiver account, asset symbol and amount are fingerprinted and stored with the transfer.
 
-13. **An identical retry must not move funds twice.** Reusing a reference with the same normalized request returns the existing transaction. Reusing it with a different request payload is rejected as an idempotency conflict.
+15. **An identical retry must not move funds twice.** Reusing a reference with the same normalized request returns the existing transaction. Reusing it with a different request payload is rejected as an idempotency conflict.
 
-14. **Concurrent requests using the same transfer reference are serialized.** A PostgreSQL transaction-scoped advisory lock is acquired before the existing transaction is checked. The unique reference constraint remains a final database safeguard.
+16. **Concurrent requests using the same transfer reference are serialized.** A PostgreSQL transaction-scoped advisory lock is acquired before the existing transaction is checked. The unique reference constraint remains a final database safeguard.
 
-15. **Account locks are acquired in deterministic order.** Transfers lock participating accounts by ascending account ID before checking the sender's ledger-derived balance. This reduces deadlock risk and ensures the spend check observes preceding committed operations.
+17. **Account locks are acquired in deterministic order.** Transfers lock participating accounts by ascending account ID before checking the sender's ledger-derived balance. This reduces deadlock risk and ensures the spend check observes preceding committed operations.
 
-16. **Insufficient funds must prevent the posting.** The balance check occurs after the relevant account locks are acquired. A failed check must leave no committed transaction header or ledger entries.
+18. **Insufficient funds must prevent the posting.** The balance check occurs after the relevant account locks are acquired. A failed check must leave no committed transaction header or ledger entries.
 
-17. **A transfer cannot be a self-transfer.** Sender and receiver account IDs must differ.
+19. **A transfer cannot be a self-transfer.** Sender and receiver account IDs must differ.
 
 ## 3. Reversal and audit integrity
 
