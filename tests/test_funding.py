@@ -62,6 +62,20 @@ def _payload(account_id, amount="100.00", reference="admin-funding-001"):
     }
 
 
+def test_verified_admin_can_list_customer_accounts_for_funding(
+    funding_client, funding_context
+):
+    _admin, customer, account = funding_context
+    response = funding_client.get("/admin/accounts")
+    assert response.status_code == 200
+    assert response.json() == [{
+        "account_id": account.id,
+        "user_id": customer.id,
+        "username": customer.username,
+        "account_type": "USER",
+    }]
+
+
 def test_verified_admin_can_fund_customer_account_atomically_and_audit_it(
     funding_client, funding_context, db
 ):
