@@ -1,7 +1,5 @@
 """API tests for administrator-only system funding."""
 from decimal import Decimal
-from types import SimpleNamespace
-
 import pytest
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
@@ -195,3 +193,26 @@ def test_concurrent_identical_funding_requests_create_one_transaction(
         == 1
     )
     assert get_account_balance(db, account.id, "DEMOUSD") == Decimal("100.00")
+
+
+
+def test_unverified_admin_cannot_access_funding_workflow(
+    funding_client, funding_context
+):
+    admin, _customer, account = funding_context
+    funding_client.identity["user"] = type(
+        "UnverifiedAdmin",
+        (),
+        {"id": admin.id, "role": "ADMIN", "is_verified": False},
+    )()
+
+    accounts_response = funding_client.get("/admin/accounts")
+    funding_response = funding_client.post(
+        "/admin/funding", json=_payload(account.id)
+    )
+
+    assert accounts_response.status_code == 403
+    assert funding_response.status_code == 403
+    assert accounts_response.json()["detail"] == (
+        "Your NKChain account is awaiting verification"
+    )
