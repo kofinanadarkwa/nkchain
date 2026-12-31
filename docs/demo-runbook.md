@@ -146,9 +146,10 @@ Funding is an internal ledger operation: Alice receives a debit and
 bank deposit, blockchain transfer or external custody-provider event.
 Submitting the exact same account, asset, amount and reference again returns
 the existing funding transaction. Reusing that reference with a changed
-amount or target account is rejected with HTTP 409. To repeat the walkthrough,
-use a newly recreated disposable demo database or a new unique funding
-reference; never delete or rewrite ledger entries to reset balances.
+amount or target account is rejected with HTTP 409. To repeat the full walkthrough with the same expected balances, recreate the
+disposable demo database. A new reference on the existing database creates an
+additional funding event and increases the balance again; never delete or
+rewrite ledger entries to reset balances.
 
 ## 7. Demonstrate authentication and account ownership
 
