@@ -35,6 +35,7 @@ def test_login_returns_profile_and_permissions(client, db):
     body = response.json()
     assert body["user"]["is_verified"] is True
     assert "account:read" in body["permissions"]
+    assert "funding:create" not in body["permissions"]
     assert body["access_token"]
 
 
@@ -75,6 +76,8 @@ def test_verified_admin_can_verify_user_and_audit_action(client, db, auth_header
     logs = client.get("/admin/audit-logs", headers=headers)
     assert logs.status_code == 200
     assert logs.json()[0]["action"] == "USER_VERIFICATION_CHANGED"
+    admin_permissions = client.get("/auth/permissions", headers=headers).json()["permissions"]
+    assert "funding:create" in admin_permissions
 
 
 # Verifies an administrator password reset increments token_version and invalidates previously issued sessions.
