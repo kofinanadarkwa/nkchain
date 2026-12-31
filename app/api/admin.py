@@ -11,7 +11,6 @@ from app.database.connection import get_db
 from app.models.audit import AuditLog
 from app.models.user import User
 from app.models.account import Account
-from app.models.audit import AuditLog
 from app.schemas.funding import FundingCreate
 from app.schemas.transfer import TransferResponse
 from app.services.funding_service import fund_user_account
