@@ -238,7 +238,8 @@ that problem.
 - Account ownership and transaction-participant visibility are enforced by
   API queries, not by trusting IDs supplied by the CLI.
 - Administrative actions such as verification changes, credential
-  provisioning, asset lifecycle changes and reversals create audit records.
+  provisioning, asset lifecycle changes, customer funding and reversals create
+  audit records.
 
 The CLI stores interactive bearer tokens through the operating-system
 credential manager. This reduces casual exposure in local files, but does not
@@ -281,9 +282,11 @@ database. The key checkpoints are:
 1. Bad credentials return 401; unverified users cannot perform financial
    operations.
 2. Alice cannot read Bob's account even when she knows its ID.
-3. A 30-unit transfer creates equal debit and credit postings.
-4. An identical retry returns the same transaction ID.
-5. Reusing the reference with a changed amount returns 409.
+3. An administrator funds Alice through the System funding menu; the
+   customer/system postings balance and an ACCOUNT_FUNDED audit event is recorded.
+4. A 30-unit transfer creates equal debit and credit postings.
+5. An identical retry returns the same transaction ID; a changed payload
+   using the same reference returns 409.
 6. Two concurrent 80-unit spends against 100 cannot both complete.
 7. An administrator reversal creates swapped postings, preserves the
    original transaction and records one audit event.
@@ -300,7 +303,7 @@ evidence of a concurrent race.
 |---|---|---|
 | 0:00–0:45 | Project overview and architecture diagram | Problem, scope and layer boundaries |
 | 0:45–1:45 | Login and account ownership | Current DB identity, verification and server-side ownership |
-| 1:45–2:45 | Transfer and ledger postings | Debit-minus-credit convention and atomic commit |
+| 1:45–2:45 | Admin funding and customer transfer | System counterparty, audit attribution and debit-minus-credit postings |
 | 2:45–3:30 | Identical and changed-payload retries | Fingerprint, advisory lock and unique reference |
 | 3:30–4:30 | Concurrent-spend test | Ordered row locks and stale-balance race |
 | 4:30–5:30 | Reversal and audit event | Compensating entries, balance guard and audit separation |
@@ -315,17 +318,20 @@ Open these files in this order:
 2. `app/core/security.py` and `app/api/auth.py` — token validation and
    current identity.
 3. `app/api/accounts.py` — ownership checks.
-4. `app/api/transfers.py` — participant checks and transaction boundary.
-5. `app/services/transfer_service.py` — request fingerprint and advisory
-   lock.
-6. `app/services/ledger_service.py` — balances, account locks, postings and
+4. `app/api/admin.py` — verified-admin account discovery, funding and audit.
+5. `app/services/funding_service.py` — funding fingerprint and advisory lock.
+6. `app/api/transfers.py` — participant checks and transaction boundary.
+7. `app/services/transfer_service.py` — transfer request fingerprint and
+   advisory lock.
+8. `app/services/ledger_service.py` — balances, account locks, postings and
    reversals.
-7. `app/models/ledger/entry.py` and
+9. `app/models/ledger/entry.py` and
    `app/models/ledger/transaction.py` — persistence constraints and
    transaction identity.
-8. `migrations/versions/` — schema evolution and append-only protection.
-9. `tests/test_ledger.py` and `tests/test_transfers.py` — concurrency,
-   idempotency and reversal evidence.
+10. `migrations/versions/` — schema evolution and append-only protection.
+11. `tests/test_funding.py`, `tests/test_ledger.py` and
+    `tests/test_transfers.py` — funding, concurrency, idempotency and reversal
+    evidence.
 
 ## 12. Closing statement
 
