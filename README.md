@@ -111,7 +111,7 @@ The suite covers backend behavior, security and permissions, ledger and transfer
 ## Documentation map
 
 - docs/NKCHAIN_MANUAL.md — setup, architecture, workflows, API behavior, security, accounting and operations.
-- docs/demo-runbook.md — UI-first end-to-end demonstration, with environment setup, the limited local funding bootstrap, concurrency tests and PostgreSQL verification.
+- docs/demo-runbook.md — UI-first end-to-end demonstration, including administrator system funding, concurrency tests and PostgreSQL verification.
 - docs/interview-walkthrough.md — architecture, financial invariants, security, PostgreSQL decisions, concurrency controls, trade-offs and a timed engineering presentation.
 - docs/README.md — documentation index.
 - docs/database-migration-runbook.md — backup, rehearsal, upgrade, validation and recovery.
