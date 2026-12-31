@@ -49,9 +49,9 @@ How I built this project.txt
     or milestones change.
 
 funding_smoke_test.py
-    Development smoke test for the internal EXTERNAL_FUNDING ledger workflow.
-    Why it matters: validates the service-level funding path without implying
-    that a public funding API or external payment rail exists.
+    Legacy development smoke helper for the internal EXTERNAL_FUNDING service.
+    Why it matters: remains a low-level test utility; the supported operator
+    workflow is now the verified-admin funding menu and API.
 
 NKChain Directory and File Reference.txt
     This document.
@@ -148,8 +148,9 @@ app/api/transfers.py
     commits, and keeps internal system-account identifiers out of responses.
 
 app/api/admin.py
-    Verified-administrator audit-log retrieval.
-    Why it matters: provides bounded access to privileged operational history.
+    Verified-administrator system funding and audit-log retrieval.
+    Why it matters: exposes controlled internal funding through the ledger service,
+    records actor attribution atomically and provides bounded audit-history access.
 
 app/core/__init__.py
     Marks the core package.
@@ -251,6 +252,11 @@ app/schemas/asset.py
     Why it matters: validates symbol/name lengths and supported precision
     before asset-service operations.
 
+app/schemas/funding.py
+    Administrator funding request validation for target account, registered asset,
+    positive Decimal amount and stable reference.
+    Why it matters: rejects malformed financial input before the funding service.
+
 app/schemas/transfer.py
     Transfer, reversal and response contracts, including positive amount and
     normalized non-empty references.
@@ -277,6 +283,11 @@ app/services/asset_service.py
     Why it matters: applies one registry policy to every operation; inactive
     assets remain resolvable for historical reads but cannot be used for new
     postings.
+
+app/services/funding_service.py
+    Funding-reference fingerprinting, advisory-lock serialization and safe retry
+    orchestration around the ledger funding service.
+    Why it matters: prevents duplicate funding and changed-payload reference reuse.
 
 app/services/transfer_service.py
     Normalizes transfer identity, hashes the request payload, acquires a
