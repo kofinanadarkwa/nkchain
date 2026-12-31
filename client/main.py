@@ -287,11 +287,19 @@ def _dashboard():
                         console.print("[yellow]No customer accounts are available for funding.[/yellow]")
                         continue
                     account_id = IntPrompt.ask("Customer account ID")
+                    selected_account = next(
+                        (row for row in fundable_accounts if row["account_id"] == account_id),
+                        None,
+                    )
+                    if selected_account is None:
+                        console.print("[red]Choose an account ID from the displayed customer account list.[/red]")
+                        continue
                     asset = Prompt.ask("Registered asset symbol").strip().upper()
                     amount = Prompt.ask("Funding amount")
                     reference = Prompt.ask("Unique funding reference", default="funding-" + str(uuid4()))
                     _show({
                         "account_id": account_id,
+                        "customer": selected_account["username"],
                         "asset": asset,
                         "amount": amount,
                         "reference": reference,
