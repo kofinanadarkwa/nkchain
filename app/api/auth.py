@@ -41,7 +41,7 @@ def permissions_for(user: User) -> list[str]:
                     "balance:read", "asset:read", "transaction:read"]
     if user.role == "ADMIN":
         permissions += ["asset:create", "asset:activate", "asset:deactivate",
-                        "user:read", "user:verify", "user:credentials", "audit:read", "transaction:reverse"]
+                        "user:read", "user:verify", "user:credentials", "audit:read", "transaction:reverse", "funding:create"]
     return sorted(permissions)
 
 
