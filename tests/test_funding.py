@@ -3,6 +3,7 @@ from decimal import Decimal
 import pytest
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
+from types import SimpleNamespace
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -200,11 +201,9 @@ def test_unverified_admin_cannot_access_funding_workflow(
     funding_client, funding_context
 ):
     admin, _customer, account = funding_context
-    funding_client.identity["user"] = type(
-        "UnverifiedAdmin",
-        (),
-        {"id": admin.id, "role": "ADMIN", "is_verified": False},
-    )()
+    funding_client.identity["user"] = SimpleNamespace(
+        id=admin.id, role="ADMIN", is_verified=False
+    )
 
     accounts_response = funding_client.get("/admin/accounts")
     funding_response = funding_client.post(
