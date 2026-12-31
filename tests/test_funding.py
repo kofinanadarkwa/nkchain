@@ -3,18 +3,22 @@ from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from fastapi.testclient import TestClient
 
 from app.main import app
 from app.database.connection import get_db
 from app.core.security import get_current_user
 from app.database.initialization import initialize_system_accounts
+from app.database.test_connection import TestSessionLocal
 from app.models import Account, User
 from app.models.audit import AuditLog
 from app.models.ledger.entry import LedgerEntry
 from app.models.ledger.transaction import LedgerTransaction
 from app.services.asset_service import register_asset
 from app.services.ledger_service import get_account_balance
+from app.services.funding_service import fund_user_account
 
 
 @pytest.fixture
@@ -132,6 +136,7 @@ def test_verified_customer_cannot_use_system_funding_endpoint(
     _admin, customer, account = funding_context
     funding_client.identity["user"] = customer
 
+    assert funding_client.get("/admin/accounts").status_code == 403
     response = funding_client.post("/admin/funding", json=_payload(account.id))
 
     assert response.status_code == 403
@@ -156,3 +161,37 @@ def test_funding_rejects_inactive_asset(funding_client, funding_context, db):
     response = funding_client.post("/admin/funding", json=_payload(account.id))
     assert response.status_code == 400
     assert get_account_balance(db, account.id, "DEMOUSD") == Decimal("0")
+
+
+
+def test_concurrent_identical_funding_requests_create_one_transaction(
+    funding_context, db
+):
+    """Independent sessions racing on one reference resolve to one posting."""
+    _admin, _customer, account = funding_context
+    barrier = Barrier(2)
+
+    def fund_once():
+        with TestSessionLocal() as session:
+            barrier.wait(timeout=10)
+            transaction = fund_user_account(
+                db=session,
+                account_id=account.id,
+                asset="DEMOUSD",
+                amount=Decimal("100.00"),
+                reference="concurrent-admin-funding",
+            )
+            session.commit()
+            return transaction.id
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        transaction_ids = list(executor.map(lambda _: fund_once(), range(2)))
+
+    assert transaction_ids[0] == transaction_ids[1]
+    assert (
+        db.query(LedgerTransaction)
+        .filter_by(reference="concurrent-admin-funding")
+        .count()
+        == 1
+    )
+    assert get_account_balance(db, account.id, "DEMOUSD") == Decimal("100.00")
