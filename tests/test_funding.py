@@ -1,9 +1,15 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Verify the administrator-only system funding workflow end to end.
+# Why this file matters: protects account targeting, authorization, balanced postings, audit attribution and retry safety.
+# These tests use the isolated PostgreSQL test database, never the application database.
+
 """API tests for administrator-only system funding."""
-from decimal import Decimal
-import pytest
 from concurrent.futures import ThreadPoolExecutor
+from decimal import Decimal
 from threading import Barrier
 from types import SimpleNamespace
+
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
