@@ -126,13 +126,14 @@ fixed-ID funding helper is no longer part of the demonstration workflow.
 While signed in as the verified administrator:
 
 1. Open **System funding** from the administrator dashboard.
-2. Enter Alice's customer account ID (confirm it from the account list).
-3. Enter asset symbol `ADMINTEST`.
-4. Enter amount `100.00`.
-5. Enter unique reference `DEMO-FUNDING-001`.
-6. Review the funding summary. Confirm the target account, asset, amount,
+2. Review the displayed eligible customer accounts and identify Alice by username.
+3. Enter Alice's customer account ID from that list.
+4. Enter asset symbol `ADMINTEST`.
+5. Enter amount `100.00`.
+6. Enter unique reference `DEMO-FUNDING-001`.
+7. Review the funding summary. Confirm the target account, asset, amount,
    reference and `EXTERNAL_FUNDING` source.
-7. Confirm the operation.
+8. Confirm the operation.
 
 Expected result: a completed funding transaction with a transaction ID.
 Sign in as Alice, open **Balances**, and confirm that her balance is 100.00
