@@ -1,143 +1,218 @@
 # NKChain repeatable demonstration runbook
 
-This walkthrough demonstrates the current implementation on `main`. It is
-intended for a local engineering demo using a disposable PostgreSQL database.
-It does not simulate a real deposit, broadcast to a public blockchain or move
+This is the primary, UI-first walkthrough for the current interactive-only
+NKChain client. Use the Rich terminal dashboard for registration, sign-in,
+customer workflows and administrator workflows. Use PowerShell only to
+prepare the disposable environment, start the API/client and run automated
+tests. Use PostgreSQL read-only queries to verify persisted financial evidence.
+
+This demonstrates an internal ledger system with controlled demo data. It does
+not simulate an external bank deposit, broadcast to a public blockchain or move
 real funds.
 
 ## 1. Safety and prerequisites
 
-- Use a fresh database dedicated to this demo (for example, `nkchain_demo`).
-- Keep `DATABASE_URL` pointed at that demo database for the API and local
-  operator scripts. Keep `TEST_DATABASE_URL` pointed at a different,
-  dedicated test database.
+- Use a fresh, disposable PostgreSQL database, for example `nkchain_demo`.
+- Keep `DATABASE_URL` pointed at that demo database.
+- Keep `TEST_DATABASE_URL` pointed at a different, dedicated test database.
 - Configure a stable `JWT_SECRET_KEY` of at least 32 characters.
 - Never run the demo funding helper against production or a valuable database.
-- Run commands from the repository root in the activated virtual environment.
+- Run all commands from the repository root in the activated virtual environment.
 
-Install and prepare the schema:
+Create the empty `nkchain_demo` database using pgAdmin or your normal local
+PostgreSQL administration method. Configure the repository's private `.env`
+file with the database URLs and JWT secret. Do not commit `.env`.
+
+Install dependencies and apply migrations:
 
 ```powershell
+cd C:\nkchain
+.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 python -m pip install -e .
 alembic upgrade head
+alembic current
 ```
 
-Provision the first verified administrator through the trusted local operator
-utility. This is intentionally not a public self-service privilege escalation:
+The current migration should be reported as the single Alembic head. Do not
+use `Base.metadata.create_all()` to prepare the demo schema.
+
+## 2. Provision the first administrator and start the application
+
+The first verified administrator is provisioned through a trusted local
+operator utility, not public registration. Run it after the demo database and
+environment variables are configured:
 
 ```powershell
 python scripts/provision_admin.py
 ```
 
-Start the API in terminal A:
+Enter an administrator username and a password of at least 12 characters
+when prompted. Remember these credentials for the UI sign-in.
+
+Start the FastAPI backend in terminal A:
 
 ```powershell
 uvicorn app.main:app --reload
 ```
 
-The application lifespan initializes the `EXTERNAL_FUNDING` system account.
-Do not use `Base.metadata.create_all()` to prepare the demo schema.
+Wait until the server is ready. The application lifespan initializes the
+reserved `EXTERNAL_FUNDING` system account after migrations have created the
+schema.
 
-## 2. Create the demo identities and accounts
-
-In terminal B, start the interactive-only CLI:
+Start the interactive terminal client in terminal B:
 
 ```powershell
 python -m client.main
 ```
 
-1. Register two customers: `demo_alice` and `demo_bob`.
-2. Sign in as the provisioned administrator.
-3. Open User administration and mark both customers verified.
-4. Sign out. Sign in as `demo_alice` and create her first account.
-5. Sign out. Sign in as `demo_bob` and create his first account.
-6. Sign back in as the administrator and register an active asset:
-   symbol `ADMINTEST`, name `NKChain Demo Asset`, decimal places `2`.
+You can also launch the installed entry point with `nkchain`. Do not pass
+arguments: the supported client is interactive-only.
 
-On a fresh database, the startup-created system account is account 1. If
-Alice creates the first customer account and Bob creates the second, their
-account IDs will be 2 and 3 respectively. Confirm the IDs in the CLI before
-continuing; do not assume these IDs on a database that is not fresh.
+## 3. Register the demo customers through the UI
 
-## 3. Seed a controlled opening balance
+At the **Welcome to NKChain** menu:
 
-The repository's `funding_smoke_test.py` is deliberately fixed to account ID
-2, asset `ADMINTEST`, amount 100 and reference `FUNDING-SMOKE-001`. It checks
-that the reference has not already been used, then calls the internal
-`fund_account()` service and commits the ledger transaction.
+1. Select **Create profile**.
+2. Register `demo_alice` with a strong demo password.
+3. Repeat **Create profile** for `demo_bob`.
+4. Select **Sign in** and log in using the administrator credentials created
+   in step 2.
 
-Only after confirming that this is the disposable demo database, Alice's
-account is ID 2, and `ADMINTEST` is active, run:
+Registration is intentionally separate from verification. A new customer
+cannot perform financial operations until an administrator verifies them.
+
+## 4. Verify Alice and Bob as administrator
+
+From the administrator dashboard:
+
+1. Open **User administration**.
+2. Choose **Change user verification**.
+3. Enter Alice's user ID and confirm that she should be verified.
+4. Repeat for Bob's user ID.
+5. Return to the dashboard.
+
+Use **User administration → list users** to confirm the identities and IDs.
+The verification changes create administrative audit events.
+
+## 5. Create customer accounts and register the demo asset
+
+Create each customer's account using that customer's own session:
+
+1. Sign out from the administrator dashboard.
+2. Sign in as `demo_alice`.
+3. Open **Accounts → Create account** and confirm.
+4. Open **Accounts → List my accounts** and record Alice's account ID.
+5. Sign out, sign in as `demo_bob`, and create Bob's account in the same way.
+6. Record Bob's account ID, then sign out.
+7. Sign in again as the administrator.
+8. Open **Asset administration → Register new asset**.
+9. Register:
+   - Symbol: `ADMINTEST`
+   - Asset name: `NKChain Demo Asset`
+   - Decimal places: `2`
+10. Confirm registration, then use **Asset registry** to show the active asset.
+
+On a truly fresh database, the startup-created system account is normally
+account 1, Alice's first account is 2 and Bob's first account is 3. Treat the
+IDs shown by the UI as authoritative; do not assume these values if the
+database has been reused.
+
+## 6. Seed Alice's opening balance
+
+**This is the one setup operation that is not currently exposed in the
+interactive UI.** The current product has no customer-facing funding menu.
+For this controlled demo, use the repository's local
+`funding_smoke_test.py` helper to create an internal ledger funding entry.
+
+The helper is deliberately fixed to account ID 2, asset `ADMINTEST`, amount
+100 and reference `FUNDING-SMOKE-001`. Only run it after confirming all of
+the following:
+
+- `DATABASE_URL` points to the disposable `nkchain_demo` database.
+- Alice's account ID is exactly 2.
+- `ADMINTEST` exists and is active.
+- The funding reference has not already been used.
+
+Then run:
 
 ```powershell
 python funding_smoke_test.py
 ```
 
-The funding is an internal ledger bootstrap operation. It is not evidence of
-an external bank, blockchain or stablecoin deposit. The fixed reference makes
-the helper refuse a second funding attempt. To repeat the full walkthrough,
-reset and recreate the disposable demo database rather than bypassing that
-duplicate-reference safeguard.
+Confirm Alice's balance using **Balances** in her interactive session. It
+should show 100.00 `ADMINTEST`. This is an internal ledger bootstrap entry,
+not evidence of a real-world deposit. The helper's fixed reference prevents
+accidental duplicate funding. To repeat the walkthrough, recreate the
+disposable demo database and repeat the setup; do not bypass the duplicate
+reference safeguard.
 
-## 4. Demonstrate authentication and ownership
+## 7. Demonstrate authentication and account ownership
 
-1. Sign in as Alice. Show the authenticated profile and the customer menu.
-2. In Accounts, list Alice's accounts and record her account ID.
-3. Attempt to view Bob's account ID. The API should return a not-found
-   response; the CLI menu is not the security boundary.
-4. Sign out and sign in as Bob. Show that Bob can view his own account but
-   cannot inspect Alice's account.
-5. As an optional negative check, sign in with an incorrect password and
-   show that the API rejects authentication.
+1. Sign in as Alice and show her verified customer dashboard.
+2. Open **Profile and security** to show the authenticated identity and
+   available permissions.
+3. Open **Accounts → List my accounts** and show Alice's account.
+4. Open **Accounts → View account** and enter Bob's account ID.
+5. Confirm that the API denies access (the client displays the error rather
+   than exposing Bob's account).
+6. Sign out and sign in as Bob. Show that Bob can view his own account but
+   cannot view Alice's account.
+7. Optionally, sign out and attempt a login with an incorrect password to
+   show that authentication is rejected.
 
-Explain that the API resolves the bearer token to the current database user.
-The caller cannot choose an owner by changing an account ID or request body.
-The operating-system credential manager stores the interactive CLI token;
-the API still rechecks authorization on every protected request.
+Explain that the client is only an API consumer. Account IDs supplied through
+the UI do not grant access: FastAPI checks the authenticated user and account
+ownership on every protected request.
 
-## 5. Demonstrate a transfer and ledger evidence
+## 8. Demonstrate a transfer and inspect the ledger
 
-Sign in as Alice and initiate a transfer:
+Sign in as Alice and open **Transfers → Initiate transfer**.
 
-- Sender account: Alice's account (expected ID 2 on a fresh demo database)
-- Receiver account: Bob's account (expected ID 3)
+Enter:
+
+- Sender account: Alice's account ID
+- Recipient account: Bob's account ID
 - Asset: `ADMINTEST`
 - Amount: `30.00`
 - Reference: `DEMO-TRANSFER-001`
 
-Inspect the transaction by its reference and show the two postings:
+Review the transfer preview carefully and confirm submission.
+
+Expected result: a completed transaction. Then open
+**Transfers → Inspect transaction and ledger postings**, enter
+`DEMO-TRANSFER-001`, and inspect the two postings:
 
 - Alice: credit 30.00 (her balance decreases).
 - Bob: debit 30.00 (his balance increases).
 
-Under NKChain's convention, balance is debits minus credits. The transaction
-must balance independently for the asset, and the API commits its header and
-entries together.
+Use **Balances** to show Alice at 70.00 and Bob at 30.00. Under NKChain's
+accounting convention, balance is debits minus credits. The transaction
+header and its postings are committed together by the API.
 
-## 6. Demonstrate idempotency
+## 9. Demonstrate idempotency in the UI
 
-While signed in as Alice, submit the exact same transfer again with
-`DEMO-TRANSFER-001`, the same sender, receiver, asset and amount.
+While signed in as Alice, open **Transfers → Initiate transfer** again.
 
-Expected result: the API returns the original transaction ID. It must not
-create another pair of postings or move another 30.00.
+1. Enter the exact same sender, recipient, asset, amount and reference
+   `DEMO-TRANSFER-001`.
+2. Confirm the submission.
+3. Inspect the result and show that it returns the original transaction ID.
+4. Initiate another transfer with the same reference but change the amount
+   to `31.00`.
+5. Show the conflict returned by the API.
 
-Then reuse `DEMO-TRANSFER-001` with a changed amount such as `31.00`.
+The identical retry must not create another posting pair or move another
+30.00. Reusing a reference with a different normalized request is rejected.
+For a real client timeout, retry with the original reference and unchanged
+payload rather than generating a new reference.
 
-Expected result: HTTP 409 idempotency conflict. The reference is bound to the
-normalized request fingerprint; a key is not permission to submit a different
-financial instruction.
+## 10. Demonstrate concurrent transaction protection
 
-For a real client timeout, the retry must use the original reference and the
-same payload. Do not generate a new reference just because the response was
-lost.
-
-## 7. Demonstrate concurrent transaction protection
-
-Run these tests against the isolated `TEST_DATABASE_URL`, not the live demo
-session. They create their own fixtures and use independent database
-sessions:
+The interactive client is useful for sequential workflows, but two menu
+submissions are not a reliable way to demonstrate a simultaneous race. Run
+the dedicated tests against the isolated `TEST_DATABASE_URL`, not the live
+demo database:
 
 ```powershell
 python -m pytest -v tests/test_ledger.py::test_concurrent_transfers_cannot_overspend_same_account
@@ -147,297 +222,90 @@ python -m pytest -v tests/test_transfers.py::test_concurrent_transfer_reuse_with
 
 The overspending test starts with 100 units and races two transfers of 80
 from the same sender. Exactly one should complete; the other should fail the
-post-lock balance check. The sender should finish with 20, never -60.
+post-lock balance check. The sender finishes with 20, never -60.
 
-The retry tests race service invocations in separate database sessions using
-the same reference. Identical payloads must resolve to one transaction;
-different payloads must produce one accepted operation and one conflict.
-These concurrency tests exercise the service/database boundary directly;
-the separate API tests cover HTTP request/response behavior.
+The retry tests use independent database sessions. Identical payloads sharing
+a reference resolve to one transaction; different payloads produce one
+accepted operation and one conflict.
 
-Explain the two distinct PostgreSQL controls:
+Explain the two PostgreSQL controls:
 
 - A transaction-scoped advisory lock serializes requests sharing an
   idempotency reference.
 - Ordered account row locks serialize spend checks for overlapping accounts.
   Locks are acquired by ascending account ID to reduce deadlock risk.
 
-The tests demonstrate database-backed concurrency behavior; do not present
-a sequential CLI retry as proof of a concurrent race.
+These tests exercise the service/database boundary directly. They are not a
+full external HTTP load test.
 
-## 8. Demonstrate a compensating reversal
+## 11. Demonstrate a compensating reversal and audit trail
 
 Keep Bob's received 30.00 untouched so the reversal can remove it without
-creating a negative customer balance.
+making his customer balance negative.
 
 1. Sign in as the verified administrator.
-2. Open Transaction reversal.
-3. Enter the original transfer transaction ID.
-4. Use reversal reference `DEMO-REVERSAL-001` and confirm.
-5. Open the administrative audit log and show the
+2. Open **Transaction reversal**.
+3. Enter the original transfer transaction ID shown in the transfer result
+   or transaction inspection.
+4. Enter the unique reversal reference `DEMO-REVERSAL-001`.
+5. Review the reversal details and confirm.
+6. Open **Administrative audit log** and show the
    `TRANSACTION_REVERSED` event.
-6. Sign in as Alice and Bob separately to inspect the original and reversal
-   postings and their current balances.
+7. Sign in as Alice and Bob separately and inspect their balances and the
+   original/reversal transaction postings.
 
-Expected final balances:
+Expected balances:
 
 | Account | Before transfer | After transfer | After reversal |
 |---|---:|---:|---:|
 | Alice | 100.00 | 70.00 | 100.00 |
 | Bob | 0.00 | 30.00 | 0.00 |
 
-The reversal is a new transaction linked by `reversal_of_id`. It swaps the
-original debit and credit values; it does not edit or delete the original
-ledger entries. The reversal and its administrator audit event commit in
-one database transaction.
+The reversal is a new transaction linked to the original by
+`reversal_of_id`. It swaps the original debit and credit postings; it does
+not edit or delete the original ledger entries. The reversal and its
+administrator audit event commit in one database transaction.
 
-Retry the reversal with the same reference to demonstrate idempotent recovery.
-Try a different reference for the already-reversed transaction to demonstrate
+Retrying with the same reversal reference demonstrates idempotent recovery.
+Trying a different reference for the already-reversed original demonstrates
 that a second independent reversal is rejected.
 
-## 9. Close with the engineering story
+## 12. Close with the engineering story
 
-The walkthrough should finish by showing:
+Finish the live walkthrough by showing:
 
-1. Identity is authenticated by a signed, expiring token and checked against
-   current database state.
-2. Ownership and role checks live in FastAPI, not in the CLI.
-3. Financial balances are derived from immutable double-entry postings.
-4. Transfer retries are safe because the reference is fingerprint-bound.
-5. PostgreSQL locks protect both duplicate requests and spend checks.
-6. Reversals preserve history and are attributable through a separate audit
-   trail.
+1. Registration and login are separate from administrator verification.
+2. FastAPI, not the terminal UI, enforces identity, verification, role and
+   account ownership.
+3. Customer balances are derived from immutable double-entry postings.
+4. Transfer retries are safe because references are bound to request
+   fingerprints.
+5. PostgreSQL locks protect duplicate requests and concurrent spend checks.
+6. Reversals preserve financial history and are attributable through a
+   separate audit trail.
 
-For a concise code tour, open `app/core/security.py`,
-`app/api/accounts.py`, `app/api/transfers.py`,
+For a concise source-code tour, open
+`app/core/security.py`, `app/api/accounts.py`, `app/api/transfers.py`,
 `app/services/transfer_service.py`, `app/services/ledger_service.py`,
 `app/models/ledger/transaction.py` and
 `app/models/ledger/entry.py`.
 
-## 10. Evidence checklist
+## 13. Evidence checklist
 
-- [ ] A bad login is rejected.
-- [ ] An unverified customer cannot perform customer financial operations.
+- [ ] Alice and Bob register through the welcome menu.
+- [ ] The administrator verifies both users through User administration.
+- [ ] Each customer creates and lists their own account through the UI.
+- [ ] The administrator registers the active demo asset through the UI.
+- [ ] Alice's controlled opening balance is seeded using the documented
+      local-only helper.
 - [ ] A customer cannot view another customer's account.
 - [ ] A transfer creates two balanced postings.
 - [ ] An identical retry returns the same transaction ID.
-- [ ] Reusing a reference with a changed payload returns a conflict.
+- [ ] Reusing a reference with a changed payload is rejected.
 - [ ] Concurrent 80-unit spends against a 100-unit balance cannot both pass.
-- [ ] Concurrent same-reference retries create one transaction.
 - [ ] A reversal creates swapped postings and preserves the original.
-- [ ] A second reversal is rejected.
+- [ ] A second independent reversal is rejected.
 - [ ] The reversal audit event identifies the administrator and transaction.
-
-
-## 11. API-driven demonstration: exact requests
-
-The interactive CLI is the intended user experience, but the same controls
-can be demonstrated directly through HTTP. This section uses PowerShell's
-`Invoke-RestMethod` and the same disposable database prepared above. Direct
-HTTP calls are useful in interviews because they make the API's enforcement
-visible without relying on client-side menu behavior.
-
-Set the API base URL:
-
-```powershell
-$base = "http://127.0.0.1:8000"
-```
-
-### 11.1 Register customers and verify them
-
-Register two users. Use passwords that satisfy the 12-character minimum:
-
-```powershell
-$alice = Invoke-RestMethod -Method Post -Uri "$base/auth/register" `
-  -ContentType "application/json" `
-  -Body (@{ username = "demo_alice"; password = "DemoAlice-Password-2026!" } | ConvertTo-Json)
-
-$bob = Invoke-RestMethod -Method Post -Uri "$base/auth/register" `
-  -ContentType "application/json" `
-  -Body (@{ username = "demo_bob"; password = "DemoBob-Password-2026!" } | ConvertTo-Json)
-```
-
-Expected: HTTP 201 for each; each response contains `id`, `username` and
-`is_verified: false`.
-
-Sign in as the administrator provisioned by `scripts/provision_admin.py`.
-Replace the placeholder with the actual local administrator credentials:
-
-```powershell
-$admin = Invoke-RestMethod -Method Post -Uri "$base/auth/login" `
-  -ContentType "application/json" `
-  -Body (@{ username = "<admin-username>"; password = "<admin-password>" } | ConvertTo-Json)
-$adminHeaders = @{ Authorization = "Bearer $($admin.access_token)" }
-```
-
-Before verification, sign in as Alice and show that authentication alone
-does not grant customer-operation access:
-
-```powershell
-$pendingLogin = Invoke-RestMethod -Method Post -Uri "$base/auth/login" `
-  -ContentType "application/json" `
-  -Body (@{ username = "demo_alice"; password = "DemoAlice-Password-2026!" } | ConvertTo-Json)
-$pendingHeaders = @{ Authorization = "Bearer $($pendingLogin.access_token)" }
-Invoke-RestMethod -Method Get -Uri "$base/auth/me" -Headers $pendingHeaders
-try {
-  Invoke-RestMethod -Method Get -Uri "$base/accounts/" -Headers $pendingHeaders
-  throw "Verification check failed: unverified user accessed accounts."
-} catch {
-  if ($_.Exception.Response.StatusCode.value__ -ne 403) { throw }
-  "Expected 403: account operations require verification."
-}
-```
-
-A bad password should return HTTP 401 with `Invalid username or password`.
-
-Verify both customers:
-
-```powershell
-Invoke-RestMethod -Method Patch -Uri "$base/users/$($alice.id)/verification" `
-  -Headers $adminHeaders -ContentType "application/json" `
-  -Body (@{ is_verified = $true } | ConvertTo-Json)
-
-Invoke-RestMethod -Method Patch -Uri "$base/users/$($bob.id)/verification" `
-  -Headers $adminHeaders -ContentType "application/json" `
-  -Body (@{ is_verified = $true } | ConvertTo-Json)
-```
-
-Expected: HTTP 200 and `is_verified: true` for both. These changes also
-create `USER_VERIFICATION_CHANGED` audit events.
-
-### 11.2 Create accounts and register the demo asset
-
-Sign in as Alice and create her account. Repeat for Bob:
-
-```powershell
-$aliceLogin = Invoke-RestMethod -Method Post -Uri "$base/auth/login" `
-  -ContentType "application/json" `
-  -Body (@{ username = "demo_alice"; password = "DemoAlice-Password-2026!" } | ConvertTo-Json)
-$aliceHeaders = @{ Authorization = "Bearer $($aliceLogin.access_token)" }
-$aliceAccount = Invoke-RestMethod -Method Post -Uri "$base/accounts/" `
-  -Headers $aliceHeaders -ContentType "application/json" -Body "{}"
-
-$bobLogin = Invoke-RestMethod -Method Post -Uri "$base/auth/login" `
-  -ContentType "application/json" `
-  -Body (@{ username = "demo_bob"; password = "DemoBob-Password-2026!" } | ConvertTo-Json)
-$bobHeaders = @{ Authorization = "Bearer $($bobLogin.access_token)" }
-$bobAccount = Invoke-RestMethod -Method Post -Uri "$base/accounts/" `
-  -Headers $bobHeaders -ContentType "application/json" -Body "{}"
-
-$asset = Invoke-RestMethod -Method Post -Uri "$base/assets/" `
-  -Headers $adminHeaders -ContentType "application/json" `
-  -Body (@{ symbol = "ADMINTEST"; name = "NKChain Demo Asset"; decimal_places = 2 } | ConvertTo-Json)
-```
-
-Expected: HTTP 201 for account creation and asset registration. Save the
-returned account IDs; do not hardcode them in subsequent requests. The asset
-response should show `symbol: ADMINTEST`, `decimal_places: 2` and
-`is_active: true`.
-
-The checked-in `funding_smoke_test.py` is intentionally fixed to account ID
-2, asset `ADMINTEST`, amount 100 and reference `FUNDING-SMOKE-001`.
-Therefore, use the fresh-database CLI/API sequence above only when Alice is
-confirmed to be account 2. If account IDs differ, do not run that helper;
-reset the disposable database and repeat the controlled setup rather than
-editing the helper's safeguards during a live walkthrough.
-
-### 11.3 Ownership check and transfer
-
-The customer token must not read another customer's account:
-
-```powershell
-try {
-  Invoke-RestMethod -Method Get -Uri "$base/accounts/$($bobAccount.id)" `
-    -Headers $aliceHeaders
-  throw "Ownership check failed: Alice read Bob's account."
-} catch {
-  if ($_.Exception.Response.StatusCode.value__ -ne 404) { throw }
-  "Expected 404: Alice cannot read Bob's account."
-}
-```
-
-Alice submits the transfer:
-
-```powershell
-$transferBody = @{
-  sender_account_id = $aliceAccount.id
-  receiver_account_id = $bobAccount.id
-  asset = "ADMINTEST"
-  amount = "30.00"
-  reference = "DEMO-TRANSFER-001"
-} | ConvertTo-Json
-
-$transfer = Invoke-RestMethod -Method Post -Uri "$base/transfers/" `
-  -Headers $aliceHeaders -ContentType "application/json" -Body $transferBody
-$transfer
-```
-
-Expected: HTTP 200, `status: COMPLETED`, the supplied reference and a
-`transaction_id`. The API response schema is
-`{ transaction_id, reference, status, reversal_of_id }`.
-
-Inspect the participant-visible transaction:
-
-```powershell
-Invoke-RestMethod -Method Get -Uri "$base/transfers/DEMO-TRANSFER-001" `
-  -Headers $aliceHeaders
-```
-
-Expected: two `ADMINTEST` postings. Alice's account has credit 30.00;
-Bob's account has debit 30.00. Decimal values are serialized as strings.
-
-### 11.4 Idempotency checks
-
-Repeat the identical request, retaining the exact reference and payload:
-
-```powershell
-$retry = Invoke-RestMethod -Method Post -Uri "$base/transfers/" `
-  -Headers $aliceHeaders -ContentType "application/json" -Body $transferBody
-if ($retry.transaction_id -ne $transfer.transaction_id) {
-  throw "Idempotency check failed: transaction ID changed."
-}
-```
-
-Expected: HTTP 200 and the same `transaction_id`; no second posting pair.
-
-Change only the amount while retaining the reference:
-
-```powershell
-$changedBody = @{
-  sender_account_id = $aliceAccount.id
-  receiver_account_id = $bobAccount.id
-  asset = "ADMINTEST"
-  amount = "31.00"
-  reference = "DEMO-TRANSFER-001"
-} | ConvertTo-Json
-
-try {
-  Invoke-RestMethod -Method Post -Uri "$base/transfers/" `
-    -Headers $aliceHeaders -ContentType "application/json" -Body $changedBody
-  throw "Idempotency check failed: changed payload was accepted."
-} catch {
-  if ($_.Exception.Response.StatusCode.value__ -ne 409) { throw }
-  "Expected 409: reference is bound to the original request fingerprint."
-}
-```
-
-### 11.5 Reversal
-
-Use the administrator token to reverse the original transaction:
-
-```powershell
-$reversal = Invoke-RestMethod -Method Post `
-  -Uri "$base/transfers/$($transfer.transaction_id)/reverse" `
-  -Headers $adminHeaders -ContentType "application/json" `
-  -Body (@{ reference = "DEMO-REVERSAL-001" } | ConvertTo-Json)
-$reversal
-```
-
-Expected: HTTP 200, `status: COMPLETED`, and
-`reversal_of_id` equal to the original `transaction_id`. The API also
-writes one `TRANSACTION_REVERSED` audit event in the same commit. Repeating
-the same reversal reference returns the existing reversal; a different
-reference for the same original transaction returns HTTP 409.
 
 ## 12. PostgreSQL verification queries
 
