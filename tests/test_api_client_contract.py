@@ -71,6 +71,8 @@ def client_factory():
         ("set_asset_active", "PATCH", "/assets/USDC/activate", {}),
         ("reverse_transaction", "POST", "/transfers/91/reverse",
          {"json": {"reference": "reversal-91"}}),
+        ("fund_user_account", "POST", "/admin/funding",
+         {"json": {"account_id": 17, "asset": "USDC", "amount": "25.00", "reference": "fund-17"}}),
         ("audit_logs", "GET", "/admin/audit-logs", {"params": {"limit": 40}}),
     ],
 )
@@ -111,6 +113,7 @@ def test_every_client_method_uses_expected_http_contract(
         "register_asset": lambda: api.register_asset("USDC", "USD Coin", 6),
         "set_asset_active": lambda: api.set_asset_active("USDC", True),
         "reverse_transaction": lambda: api.reverse_transaction(91, "reversal-91"),
+        "fund_user_account": lambda: api.fund_user_account(17, "USDC", "25.00", "fund-17"),
         "audit_logs": lambda: api.audit_logs(40),
     }
     calls[operation]()
@@ -207,6 +210,7 @@ def test_client_endpoints_are_present_in_backend_openapi():
         ("PATCH", "/assets/{symbol}/activate"),
         ("PATCH", "/assets/{symbol}/deactivate"),
         ("POST", "/transfers/{transaction_id}/reverse"),
+        ("POST", "/admin/funding"),
         ("GET", "/admin/audit-logs"),
     }
     paths = backend_app.openapi()["paths"]
