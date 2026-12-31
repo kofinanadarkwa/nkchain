@@ -98,6 +98,20 @@ allowed to reuse the original transaction's registered asset and postings,
 even if that asset is now inactive. Otherwise, deactivation could prevent
 correction of an existing financial event.
 
+### Administrator system funding
+
+The administrator funding menu is a controlled internal ledger operation, not
+a simulated external deposit. A verified administrator submits a customer
+account ID, active asset, positive Decimal amount and stable reference. The
+API authorizes the administrator; the funding service fingerprints the
+account/asset/amount and takes a PostgreSQL advisory lock for the reference.
+The ledger service posts a debit to the customer and an equal credit to
+`EXTERNAL_FUNDING`. The API commits those entries with an
+`ACCOUNT_FUNDED` audit event that records the administrator and transaction.
+An identical retry returns the original transaction; changed-payload reuse
+returns a conflict. The UI only displays this operation to administrators,
+but the API is the actual security boundary.
+
 ## 4. Transfer lifecycle
 
 A customer transfer follows this sequence:
