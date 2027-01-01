@@ -484,3 +484,20 @@ def test_recovery_phrase_change_bad_password_does_not_set_global_user_lockout(cl
     db.refresh(user)
     assert user.locked_until is None
     assert user.failed_login_attempts == 0
+
+
+def test_login_unknown_username_and_wrong_password_have_identical_response(client, db):
+    user = User(username="generic_login_response",
+                password_hash=hash_password("correct-password-123"))
+    db.add(user)
+    db.commit()
+    known = client.post("/auth/login", json={
+        "username": user.username, "password": "incorrect-password-123"
+    })
+    unknown = client.post("/auth/login", json={
+        "username": "no_such_login_user", "password": "incorrect-password-123"
+    })
+    assert known.status_code == unknown.status_code == 401
+    assert known.json() == unknown.json() == {
+        "detail": "Invalid username or password"
+    }
