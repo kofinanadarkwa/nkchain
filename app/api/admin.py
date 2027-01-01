@@ -5,6 +5,7 @@
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
+from app.schemas.base import StrictRequestModel
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from app.core.security import require_verified_admin
@@ -20,7 +21,7 @@ from app.services.funding_service import fund_user_account
 
 router = APIRouter(prefix="/admin", tags=["Administration"], dependencies=[Depends(user_rate_limit("admin", 30))])
 
-class RecoveryDecision(BaseModel):
+class RecoveryDecision(StrictRequestModel):
     approved: bool
 
 @router.get("/accounts")
