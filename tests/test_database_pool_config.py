@@ -11,6 +11,8 @@ def test_pool_settings_have_documented_defaults():
         "max_overflow": 10,
         "pool_timeout": 10,
         "pool_recycle": 1800,
+        "statement_timeout_ms": 8000,
+        "lock_timeout_ms": 3000,
     }
 
 
@@ -25,6 +27,8 @@ def test_pool_settings_read_all_environment_overrides():
         "max_overflow": 2,
         "pool_timeout": 25,
         "pool_recycle": 900,
+        "statement_timeout_ms": 8000,
+        "lock_timeout_ms": 3000,
     }
 
 
