@@ -193,11 +193,36 @@ NKChain exposes one Rich interactive dashboard. Start it from the repository roo
 
     python -m client.main
 
-After checking API health, the welcome menu presents **Create account**, **Sign in**, **Account recovery**, **About NKChain** and **Exit**. The **Account recovery** submenu contains **Submit password recovery request** and **Check recovery request status**; both remain accessible without an authenticated session. The requester must retain the private recovery receipt to check status later. After sign-in, the dashboard loads the current profile and permissions from the API.
+After checking API health, the welcome menu presents **Create account**, **Sign in**, **Account recovery**, **About NKChain** and **Exit**. The **Account recovery** submenu contains **Submit password recovery request**, **Check recovery request status** and **Back to welcome menu**. Both recovery actions remain accessible without an authenticated session. The requester must retain the private recovery receipt to check status later. After sign-in, the dashboard loads the current profile and permissions from the API.
 
-- Unverified customers can inspect their profile, refresh verification status and discover registered assets. They may also update their recovery phrase after confirming their current password. Financial operations remain unavailable.
-- Verified customers see account, transfer, balance and asset-discovery workflows permitted by their current permissions.
-- Verified administrators additionally see asset management, user verification, pending password-recovery requests, system funding, transaction reversal and audit-log workflows. They cannot view recovery secrets or provision customer passwords.
+**Unverified customer menu — Account pending verification**
+
+- View my profile
+- Refresh verification status
+- Browse asset registry
+- Sign out
+
+**Verified customer dashboard**
+
+- Accounts: Create account; View my accounts; View account details.
+- Transfers: Make a transfer; View transaction history; View transaction details and ledger postings.
+- Balances: view ledger-derived balances for a selected customer account.
+- Asset registry: browse registered assets.
+- Profile and security: View profile and permissions; Set or update recovery phrase.
+- Sign out.
+
+**Verified administrator dashboard**
+
+The administrator receives the customer workflows allowed by the permission set, plus these administrative modules:
+
+- Asset administration: Register new asset; Activate asset; Deactivate asset.
+- User administration: View registered users; Change user verification status.
+- System funding: fund a customer account through the EXTERNAL_FUNDING system account.
+- Transaction reversals: post a compensating reversal for a completed transaction.
+- Password recovery requests: review and approve or reject pending requests.
+- Administrative audit log: view recorded administrative events.
+
+Dashboard modules are displayed only when the backend returns the corresponding permission. The CLI's visibility rules are for usability; FastAPI remains the authorization boundary. Administrators cannot view recovery secrets or provision customer passwords.
 
 The dashboard uses one HTTPX adapter. It does not contain business rules, connect to PostgreSQL or grant permissions. Client-side permission filtering improves usability only; FastAPI independently enforces every protected operation.
 
