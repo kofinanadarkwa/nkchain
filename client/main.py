@@ -300,9 +300,15 @@ def _dashboard():
         try:
             user = api.me()
             permissions = api.permissions()["permissions"]
-        except APIError:
-            clear_token()
-            return False
+        except APIError as exc:
+            if exc.status_code == 401:
+                clear_token()
+                console.print("[yellow]Your session has expired. Please sign in again.[/yellow]")
+                return "expired"
+            # A transport or service failure says nothing about token validity.
+            # Preserve the credential so the user can retry when the API returns.
+            console.print(Text(f"Unable to restore your session: {exc}", style="yellow"))
+            return "unavailable"
         # Keep the home screen visible while the user performs multiple operations.
         # Re-render only when the user's verification state changes.
         render_menu = True
@@ -583,7 +589,9 @@ def main():
         raise SystemExit(2)
     try:
         if get_token():
-            _dashboard()
+            dashboard_result = _dashboard()
+            if dashboard_result == "expired":
+                _guest_then_dashboard()
         else:
             _guest_then_dashboard()
     except KeyboardInterrupt:
