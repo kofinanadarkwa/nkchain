@@ -7,6 +7,7 @@ from app.models.asset import Asset
 from app.models.audit import AuditLog
 from app.models.revoked_token import RevokedToken
 from app.models.password_reset import PasswordResetRequest
+from app.models.rate_limit import RateLimitBucket
 from app.models.ledger.transaction import LedgerTransaction, TransactionStatus
 from app.models.ledger.entry import LedgerEntry
-__all__ = ["User", "Account", "Asset", "AuditLog", "RevokedToken", "PasswordResetRequest", "LedgerTransaction", "LedgerEntry", "TransactionStatus"]
+__all__ = ["User", "Account", "Asset", "AuditLog", "RevokedToken", "PasswordResetRequest", "RateLimitBucket", "LedgerTransaction", "LedgerEntry", "TransactionStatus"]
