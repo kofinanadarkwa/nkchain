@@ -68,7 +68,7 @@ def _show(value, title="NKChain"):
 
 
 # Persists the exact request before submission and retains it whenever the backend outcome cannot be confirmed.
-def _submit_financial_operation(api, user_id: int, operation_type: str, payload: dict):
+def _submit_financial_operation(api, user_id: int, operation_type: str, payload: dict, *, resuming: bool = False):
     try:
         save_pending_financial_operation(user_id, operation_type, payload)
     except (RuntimeError, ValueError) as exc:
@@ -96,9 +96,9 @@ def _submit_financial_operation(api, user_id: int, operation_type: str, payload:
         ))
         return None
     except APIError as exc:
-        if getattr(exc, "status_code", None) == 409:
+        if resuming or getattr(exc, "status_code", None) == 409:
             console.print(Text(
-                f"{exc} The pending request is retained because this reference needs investigation.",
+                f"{exc} The pending request is retained because this response does not establish the outcome of the earlier attempt.",
                 style="yellow",
             ))
             return None
@@ -426,7 +426,7 @@ def _dashboard():
                             ("0", "Back"),
                         ])
                         if action == "1":
-                            _submit_financial_operation(api, user["id"], "transfer", pending_transfer)
+                            _submit_financial_operation(api, user["id"], "transfer", pending_transfer, resuming=True)
                         elif action == "2":
                             existing = api.get_transfer(pending_transfer["reference"])
                             clear_pending_financial_operation(user["id"], "transfer")
@@ -499,7 +499,7 @@ def _dashboard():
                             ("0", "Back"),
                         ])
                         if action == "1":
-                            _submit_financial_operation(api, user["id"], "funding", pending_funding)
+                            _submit_financial_operation(api, user["id"], "funding", pending_funding, resuming=True)
                         continue
 
                     fundable_accounts = api.list_fundable_accounts()
