@@ -297,7 +297,7 @@ Before a schema change:
 - Validate data preservation, sampled balances, transaction balancing, authentication, audit records and append-only trigger behavior.
 - Restore write traffic only after checks pass.
 
-Do not use an Alembic downgrade as an automatic rollback. Some downgrade functions intentionally retain security data, and removing the append-only trigger weakens a financial control. Review the migration runbook and prefer a validated forward fix where appropriate.
+Do not use an Alembic downgrade as an automatic rollback. Some downgrade functions intentionally retain security data; downgrading 20261227_0001 or 20270101_0009 removes ledger-integrity protections and weakens financial controls. Review the migration runbook and prefer a validated forward fix where appropriate.
 
 ## 16. Scope and limitations
 
