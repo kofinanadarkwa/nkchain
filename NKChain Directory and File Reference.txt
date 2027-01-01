@@ -526,3 +526,9 @@ tests/test_password_recovery.py
     one-time consumption, per-user request limits, IP throttling and login
     lockout.
     Why it matters: security properties are executable regression checks.
+
+app/core/rate_limit.py
+    Applies shared PostgreSQL fixed-window IP throttles using HMAC-derived
+    client keys and atomic upserts.
+    Why it matters: registration and sensitive authentication endpoints are
+    protected consistently across multiple API workers.
