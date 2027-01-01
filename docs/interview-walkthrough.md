@@ -341,3 +341,20 @@ Open these files in this order:
 > spending, and reversals preserve the original accounting history. I chose
 > explicit transaction ownership so the financial postings and their related
 > audit records commit atomically.
+
+
+## Password recovery, lockout and rate limiting
+
+NKChain uses a phrase-verified, administrator-approved recovery workflow rather than email reset. At registration, the user confirms a private recovery phrase; only a slow hash is persisted. The backend verifies the phrase before creating a request. A verified administrator sees request metadata and may approve or reject, but never receives the phrase, private receipt, password or reset token.
+
+The requester polls with a random receipt whose hash is stored in PostgreSQL. After approval, the system generates a random reset token, stores only its SHA-256 hash and delivers the token once with a five-minute expiry. Token consumption, password-hash replacement, token-version increment and lockout clearing are atomic. This invalidates all previously issued sessions.
+
+The user-level recovery controls are one request every 30 minutes and three requests in a rolling 24 hours. Five incorrect phrase attempts trigger a 30-minute phrase-verification cooldown. Login locks for 30 minutes after four consecutive incorrect passwords. Persistent PostgreSQL fixed-window counters additionally limit login to 10 attempts and recovery to five attempts per client IP per 15 minutes.
+
+A useful design point is that account lockout is deliberately not a ledger-account freeze. It is checked only during login. Incoming transfers remain valid for an otherwise eligible locked recipient; the account's ability to receive value is not coupled to its ability to authenticate.
+
+Trade-offs to discuss:
+- Phrase recovery avoids email delivery and external identity-provider dependencies, but losing both password and phrase requires a separate verified operational recovery path.
+- A 30-minute login lockout is simple and visible, but can be abused to deny login to a known username. IP throttling, phrase-attempt throttling, monitoring and later MFA are complementary controls.
+- Fixed-window IP throttles are persisted in PostgreSQL so multiple API workers share counters. A production deployment still needs trusted proxy configuration and edge-level rate limiting.
+- The five-minute token starts when the requester retrieves it, not when an administrator approves. This preserves the full recovery window even if the requester is away when approval occurs.
