@@ -38,7 +38,7 @@ Operators should collect these logs centrally, alert on sustained spikes, protec
 
 ## Database and deployment
 
-- The SQLAlchemy connection pool is bounded by `DB_POOL_SIZE`, `DB_MAX_OVERFLOW`, `DB_POOL_TIMEOUT` and `DB_POOL_RECYCLE_SECONDS`.
+- The SQLAlchemy connection pool is bounded by validated `DB_POOL_SIZE`, `DB_MAX_OVERFLOW`, `DB_POOL_TIMEOUT` and `DB_POOL_RECYCLE_SECONDS` settings. They apply per worker process; size the aggregate against PostgreSQL's connection budget, including migrations and operational clients. Invalid or non-integer values fail startup rather than being silently ignored.
 - Use a dedicated PostgreSQL role for the application with only the privileges required by the schema. Use a separate, disposable role/database for tests and migrations where practical.
 - Keep PostgreSQL off public interfaces. Restrict inbound traffic to the API and trusted operators.
 - Trusted local password-provisioning scripts clear all per-username authentication throttle buckets and legacy lockout counters, invalidate prior token versions and write an audit event in the same database transaction. `provision_admin` refuses to modify an existing account unless the operator explicitly confirms the privilege and credential change. Bootstrap audit events use a null `actor_user_id` and `actor_source=TRUSTED_LOCAL_OPERATOR`, because no authenticated admin may exist yet.
