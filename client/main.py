@@ -414,7 +414,7 @@ def _dashboard():
                     }, "System funding review")
                     if Confirm.ask("Post this funding transaction?", default=False):
                         _show(api.fund_user_account(account_id, asset, amount, reference))
-                elif selected == "Transaction reversal":
+                elif selected == "Transaction reversals":
                     txid = IntPrompt.ask("Original transaction ID")
                     ref = Prompt.ask("Unique reversal reference", default="reversal-" + str(uuid4()))
                     _show({"transaction_id": txid, "reference": ref}, "Reversal review")
