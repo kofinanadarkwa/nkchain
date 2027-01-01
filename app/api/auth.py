@@ -23,14 +23,10 @@ from app.core.rate_limit import enforce_ip_rate_limit, user_rate_limit
 from app.services.auth_throttle import remaining_delay, record_failure, clear_failures
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
-LOGIN_FAILURE_LIMIT = 4
-LOGIN_LOCK_MINUTES = 30
 RESET_COOLDOWN_MINUTES = 30
 RESET_DAILY_LIMIT = 3
 RESET_REQUEST_LIFETIME_HOURS = 24
 RESET_TOKEN_LIFETIME_MINUTES = 5
-RECOVERY_PHRASE_FAILURE_LIMIT = 5
-RECOVERY_PHRASE_LOCK_MINUTES = 30
 IP_WINDOW_MINUTES = 15
 LOGIN_IP_LIMIT = 10
 RECOVERY_IP_LIMIT = 5
