@@ -406,7 +406,7 @@ def test_operator_credential_scripts_cancel_open_recovery_requests(db):
     password_request = _open_recovery_request(db, password_target, "script-password")
     db.commit()
 
-    provision_admin(db, provision_target.username, "new-admin-password-123")
+    provision_admin(db, provision_target.username, "new-admin-password-123", confirm_existing=True)
     set_user_password(db, password_target.username, "new-customer-password-123")
     db.flush()
 
