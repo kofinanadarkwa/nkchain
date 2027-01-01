@@ -13,10 +13,11 @@ can retain a stable idempotency key across network retries.
 from decimal import Decimal
 
 from pydantic import BaseModel, Field, field_validator
+from app.schemas.base import StrictRequestModel
 
 
 # Validates the sender, receiver, asset, positive Decimal amount and caller-provided idempotency reference. A stable reference is required so clients can safely retry a request after network uncertainty.
-class TransferCreate(BaseModel):
+class TransferCreate(StrictRequestModel):
     sender_account_id: int = Field(gt=0)
     receiver_account_id: int = Field(gt=0)
     asset: str = Field(min_length=1, max_length=20)
