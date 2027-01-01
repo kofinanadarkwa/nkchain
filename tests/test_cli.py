@@ -95,6 +95,35 @@ def test_guest_home_menu_is_rendered_once(monkeypatch):
     assert "Balances are derived from double-entry ledger postings" in rendered
 
 
+# Verifies password recovery is grouped under the existing-account path, not presented as new-user onboarding.
+def test_guest_menu_groups_recovery_under_existing_account(monkeypatch):
+    """Recovery actions appear only after the visitor selects Existing account."""
+    from io import StringIO
+    from rich.console import Console
+
+    output = StringIO()
+    monkeypatch.setattr(cli, "console", Console(file=output, width=110))
+    choices = iter(["2", "0", "0"])
+    monkeypatch.setattr(cli.Prompt, "ask", lambda *args, **kwargs: next(choices))
+
+    class FakeClient:
+        def health(self):
+            return {"status": "ok"}
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(cli, "NKChainClient", FakeClient)
+
+    cli._guest_then_dashboard()
+
+    rendered = output.getvalue()
+    assert "Existing account" in rendered
+    assert "Recover password" in rendered
+    assert "Check password reset request" in rendered
+    assert rendered.index("Welcome to NKChain") < rendered.index("Existing account")
+
+
 # Verifies an unverified user's dashboard does not unnecessarily redraw its home menu after every operation.
 def test_unverified_dashboard_home_menu_is_rendered_once(monkeypatch):
     """Profile and asset discovery do not redraw the pending-verification menu."""
