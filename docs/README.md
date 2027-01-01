@@ -24,4 +24,7 @@ Older JPEGs in Diagram images/ are retained as historical references. The editab
 
 ## Authentication additions
 
-The authentication and recovery implementation is documented in the manual, architecture and demo runbook. Migration 20270101_0005 adds hashed recovery credentials, login-lockout state and password-reset requests; migration 20270101_0006 adds persistent IP rate-limit buckets. The new app/models/password_reset.py and app/models/rate_limit.py files own those persistence models. tests/test_password_recovery.py covers phrase verification, approval, one-time token delivery, request limits and login lockout.
+The authentication and recovery implementation is documented in the manual, architecture and demo runbook. Migration 20270101_0005 adds hashed recovery credentials, login-lockout state and password-reset requests; migration 20270101_0006 adds persistent IP rate-limit buckets; migration 20270101_0009 adds PostgreSQL-enforced ledger immutability and per-asset balancing. The new app/models/password_reset.py and app/models/rate_limit.py files own those persistence models. tests/test_password_recovery.py covers phrase verification, approval, one-time token delivery, request limits and login lockout.
+
+
+The ledger database-guard verification script runs against fresh and populated legacy databases in CI. It proves that transaction headers and ledger entries cannot be destructively mutated or truncated, and that deferred constraints reject incomplete or cross-asset-netted postings.
