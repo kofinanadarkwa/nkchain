@@ -108,6 +108,7 @@ def test_provision_admin_refuses_existing_account_without_explicit_confirmation(
     )
     db.add(user)
     db.commit()
+    original_password_hash = user.password_hash
 
     with pytest.raises(ValueError, match="Explicit confirmation"):
         provision_admin(db, user.username, "replacement-admin-password-456")
@@ -115,7 +116,7 @@ def test_provision_admin_refuses_existing_account_without_explicit_confirmation(
     db.refresh(user)
     assert user.role == "CUSTOMER"
     assert user.is_verified is False
-    assert user.password_hash == hash_password("old-password-123")
+    assert user.password_hash == original_password_hash
     assert db.query(AuditLog).filter_by(target_id=str(user.id)).count() == 0
 
 
