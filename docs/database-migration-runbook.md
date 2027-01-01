@@ -25,7 +25,8 @@ The migration chain currently includes:
 - 20270101_0005: hashed recovery phrases, login/recovery lockout state and password-reset requests.
 - 20270101_0006: persistent PostgreSQL IP rate-limit buckets.
 - 20270101_0007: persistent escalating authentication throttles.
-- 20270101_0008: username-scoped throttle cleanup and trusted local operator audit attribution.\n- 20270101_0009: transaction-header immutability, ledger TRUNCATE protection and deferred per-asset balancing enforcement.
+- 20270101_0008: username-scoped throttle cleanup and trusted local operator audit attribution.
+- 20270101_0009: transaction-header immutability, ledger TRUNCATE protection and deferred per-asset balancing enforcement.
 
 Some downgrade functions intentionally retain security/audit data. Revision
 20261227_0001 removes the ledger append-only trigger on downgrade. A downgrade
