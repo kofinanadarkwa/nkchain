@@ -73,21 +73,34 @@ def _migration_heads() -> set[str]:
     return set(ScriptDirectory.from_config(config).get_heads())
 
 
-def _database_state(engine) -> tuple[str, str, int | None, set[str], set[str]]:
-    """Read server identity, public tables and the recorded Alembic revision."""
+def _database_state(
+    engine,
+) -> tuple[str, str, str | None, int | None, set[str], set[str], set[str]]:
+    """Read server identity and tables across all non-system schemas."""
     with engine.connect() as connection:
         identity = connection.execute(
             text(
                 "SELECT current_database(), current_user, "
-                "inet_server_port()"
+                "inet_server_addr()::text, inet_server_port()"
             )
         ).one()
+        user_tables = {
+            f"{schema}.{table}"
+            for schema, table in connection.execute(
+                text(
+                    "SELECT table_schema, table_name "
+                    "FROM information_schema.tables "
+                    "WHERE table_type = 'BASE TABLE' "
+                    "AND table_schema NOT IN ('pg_catalog', 'information_schema')"
+                )
+            )
+        }
 
     inspector = inspect(engine)
-    tables = set(inspector.get_table_names(schema="public"))
+    public_tables = set(inspector.get_table_names(schema="public"))
     revisions: set[str] = set()
 
-    if "alembic_version" in tables:
+    if "alembic_version" in public_tables:
         with engine.connect() as connection:
             revisions = set(
                 connection.execute(
@@ -95,8 +108,16 @@ def _database_state(engine) -> tuple[str, str, int | None, set[str], set[str]]:
                 ).scalars()
             )
 
-    database_name, database_user, server_port = identity
-    return database_name, database_user, server_port, tables, revisions
+    database_name, database_user, server_address, server_port = identity
+    return (
+        database_name,
+        database_user,
+        server_address,
+        server_port,
+        user_tables,
+        public_tables,
+        revisions,
+    )
 
 
 def _verify_schema(engine, expected_heads: set[str]) -> None:
@@ -154,10 +175,14 @@ def main() -> int:
     if target_name.casefold() in PROTECTED_DATABASE_NAMES:
         print(f"ERROR: Refusing to initialize protected database '{target_name}'.")
         return 1
-    if not target_name.casefold().endswith("_demo"):
+    normalized_target = target_name.casefold()
+    if (
+        normalized_target != "nkchain_demo"
+        and not normalized_target.startswith("nkchain_demo_")
+    ):
         print(
-            "ERROR: The target database name must end in '_demo' "
-            "to mark it as disposable."
+            "ERROR: The target database must be named 'nkchain_demo' "
+            "or use the 'nkchain_demo_' prefix."
         )
         return 1
 
@@ -196,8 +221,10 @@ def main() -> int:
             (
                 actual_name,
                 database_user,
+                server_address,
                 server_port,
-                tables,
+                all_user_tables,
+                public_tables,
                 revisions,
             ) = _database_state(engine)
         except SQLAlchemyError as exc:
@@ -212,14 +239,27 @@ def main() -> int:
                 f"'{actual_name}', but DATABASE_URL names '{target_name}'."
             )
             return 1
+        if database_url.username and database_user != database_url.username:
+            print(
+                "ERROR: PostgreSQL authenticated as a different user than "
+                "the one specified in DATABASE_URL."
+            )
+            return 1
+        expected_port = database_url.port or 5432
+        if server_port is not None and server_port != expected_port:
+            print(
+                f"ERROR: Connected to PostgreSQL port {server_port}, "
+                f"but DATABASE_URL specifies {expected_port}."
+            )
+            return 1
 
         print(
             f"Connected as {database_user} to {actual_name} "
-            f"on PostgreSQL port {server_port}."
+            f"at {server_address or '(local socket)'}:{server_port}."
         )
 
-        if not tables:
-            print("The target has no public tables; applying Alembic migrations.")
+        if not all_user_tables:
+            print("The target has no user tables in any schema; applying Alembic migrations.")
             environment = os.environ.copy()
             subprocess.run(
                 [sys.executable, "-m", "alembic", "upgrade", "head"],
@@ -228,7 +268,7 @@ def main() -> int:
                 check=True,
             )
         elif (
-            EXPECTED_TABLES.issubset(tables)
+            EXPECTED_TABLES.issubset(public_tables)
             and revisions == expected_heads
         ):
             print(
@@ -240,7 +280,7 @@ def main() -> int:
                 "ERROR: The target is not empty and is not a fully initialized "
                 "NKChain database at the current migration head."
             )
-            print(f"  Existing public tables: {sorted(tables)}")
+            print(f"  Existing user tables: {sorted(all_user_tables)}")
             print(f"  Recorded migration revision(s): {sorted(revisions)}")
             print("No migrations or other database changes were attempted.")
             return 1
