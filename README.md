@@ -42,6 +42,7 @@ Administrator identity is separate from ledger ownership: a verified administrat
 - A transfer reference is bound to a normalized request fingerprint.
 - The API independently enforces identity, verification, role and ownership.
 - Trusted local operator credential maintenance and completed password recovery increment token_version, invalidating older JWTs.
+- Authentication failures use escalating username-and-source-IP throttles rather than account-wide lockouts, preventing remote denial of login to a victim account.
 - Administrative audit records are separate from financial ledger entries.
 
 See Invariants.txt and docs/NKCHAIN_MANUAL.md for the detailed design.
