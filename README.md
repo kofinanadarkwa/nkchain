@@ -138,7 +138,7 @@ Recovery throttles:
 - At most three requests per user in a rolling 24-hour period.
 - Five incorrect recovery-phrase attempts trigger a 30-minute phrase-verification cooldown.
 - Login locks after four consecutive incorrect passwords for 30 minutes.
-- Login is limited to 10 attempts per client IP per fixed 15-minute window. Recovery submissions, recovery-phrase enrollment and password-reset attempts are limited to five per client IP per fixed 15-minute window; recovery-status polling is limited to 10 per client IP per fixed 15-minute window. IP keys are stored as hashes in PostgreSQL.
+- Registration and recovery submissions are limited to five attempts per client IP per fixed 15-minute window. Login is limited to 10 attempts per client IP per fixed 15-minute window. Recovery submissions, recovery-phrase enrollment and password-reset attempts are limited to five per client IP per fixed 15-minute window; recovery-status polling is limited to 10 per client IP per fixed 15-minute window. IP keys are stored as hashes in PostgreSQL.
 
 A login lockout prevents authentication; it does not freeze the customer's ledger account. A locked customer can still receive eligible transfers. Existing authenticated sessions are not blocked merely because the user has a login lockout; a completed password reset invalidates all old sessions.
 
