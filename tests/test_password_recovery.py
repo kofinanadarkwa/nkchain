@@ -117,3 +117,20 @@ def test_login_ip_rate_limit_covers_unknown_usernames(client):
         assert response.status_code == 401
     blocked = client.post("/auth/login", json={"username":"another-unknown-user","password":"wrong-password-123"})
     assert blocked.status_code == 429
+
+def test_existing_user_can_enroll_recovery_phrase_with_current_password(client, db, auth_headers):
+    user = User(username="existing_user_enrollment",
+        password_hash=hash_password("existing-password-123"), is_verified=True)
+    db.add(user); db.commit(); db.refresh(user)
+    app.dependency_overrides.pop(get_current_user, None)
+    headers = auth_headers(user)
+    response = client.put("/auth/recovery-phrase", headers=headers, json={
+        "current_password":"existing-password-123",
+        "reset_phrase":PHRASE,
+        "reset_phrase_confirmation":PHRASE,
+    })
+    assert response.status_code == 200
+    db.refresh(user)
+    assert user.reset_phrase_hash and user.reset_phrase_hash != PHRASE
+    assert user.token_version == 1
+    assert client.get("/auth/me", headers=headers).status_code == 401
