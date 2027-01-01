@@ -13,7 +13,7 @@ The FastAPI backend is authoritative for identity, authorization, account owners
 - Transfer idempotency bound to a normalized request fingerprint and URL-safe references; historical slash-bearing references remain retrievable.
 - PostgreSQL advisory locks for same-reference retries and ordered row locks for spend checks.
 - CLI persistence of unresolved transfer/funding requests in the OS credential manager, preserving the exact payload and idempotency reference across restarts.
-- Append-only ledger protection and linked compensating reversals.
+- PostgreSQL-enforced ledger immutability, per-asset balancing and linked compensating reversals.
 - Administrator verification, asset management, system funding through `EXTERNAL_FUNDING`, approved password recovery and audit logs.
 - Rich interactive terminal dashboard using one shared HTTPX API adapter.
 - Alembic migrations, isolated PostgreSQL tests and legacy-schema migration verification.
@@ -36,7 +36,7 @@ Administrator identity is separate from ledger ownership: a verified administrat
 - Debit increases an account balance; credit decreases it.
 - Every completed transaction balances debits and credits separately for each asset.
 - Each ledger entry has exactly one positive side: debit or credit.
-- Posted ledger entries are append-only; corrections use compensating postings.
+- Ledger entries and transaction headers are immutable after insertion; PostgreSQL rejects UPDATE, DELETE and TRUNCATE operations on ledger history.\n- Deferred PostgreSQL constraint triggers require completed transactions to contain entries and enforce debit/credit equality independently for every asset.
 - New customer transfer and funding postings require an active registered asset and respect configured precision; reversals can compensate historical postings even after an asset is deactivated.
 - Customer transfers only involve USER accounts.
 - Account rows are locked in ascending ID order before spend checks.
