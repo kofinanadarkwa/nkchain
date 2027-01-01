@@ -13,7 +13,7 @@ import json
 import httpx
 import pytest
 
-from client.api_client import APIError, NKChainClient
+from client.api_client import APIError, NKChainClient, OutcomeUnknownError
 
 
 @pytest.fixture
@@ -190,6 +190,22 @@ def test_timeout_is_reported_without_suggesting_blind_transfer_retry(client_fact
     with pytest.raises(APIError, match="check its original reference before retrying"):
         api.transfer(1, 2, "USDC", "1.00", "stable-reference")
 
+
+
+@pytest.mark.parametrize(
+    ("operation", "invoke"),
+    [
+        ("transfer", lambda api: api.transfer(1, 2, "USDC", "1.00", "stable-transfer-ref")),
+        ("funding", lambda api: api.fund_user_account(17, "USDC", "1.00", "stable-funding-ref")),
+    ],
+)
+def test_financial_request_timeout_is_marked_as_outcome_unknown(client_factory, operation, invoke):
+    def handler(request):
+        raise httpx.ReadTimeout("timed out", request=request)
+
+    api = client_factory(handler)
+    with pytest.raises(OutcomeUnknownError, match="outcome is unknown"):
+        invoke(api)
 
 
 # Checks the client's endpoint paths exist in the backend OpenAPI contract, catching mismatched routes.
