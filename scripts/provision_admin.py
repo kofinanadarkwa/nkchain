@@ -31,7 +31,7 @@ def provision_admin(
     *,
     confirm_existing: bool = False,
 ) -> User:
-    """Create the initial admin or explicitly confirmedly elevate an existing user."""
+    """Create the initial admin or elevate an existing user after explicit confirmation."""
     user = db.query(User).filter(User.username == username).with_for_update().first()
     created = user is None
     if created:
