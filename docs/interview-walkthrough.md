@@ -256,7 +256,20 @@ that problem.
   provisioning, asset lifecycle changes, customer funding and reversals create
   audit records.
 
-The CLI stores interactive bearer tokens through the operating-system
+### Initial administrator bootstrap
+
+On a fresh deployment, the first human identity is provisioned by a trusted
+server operator, not through public signup. After the database schema is
+migrated, the operator runs `python -m scripts.provision_admin`; only after a
+verified ADMIN exists do the public customer-registration routes accept
+requests. Both `/auth/register` and the legacy `/users/` endpoint enforce this
+condition in FastAPI and return HTTP 403 before bootstrap. This is an
+important example of making deployment order a backend-enforced security rule
+rather than relying on the interactive CLI to hide a menu option. The separate
+`EXTERNAL_FUNDING` SYSTEM ledger account is initialized by application startup
+and is not a human user or the initial administrator.
+
+The CLI stores interactive bearer tokens through the operating-system credential
 credential manager. This reduces casual exposure in local files, but does not
 replace server-side authorization.
 
