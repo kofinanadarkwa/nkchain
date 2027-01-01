@@ -99,6 +99,28 @@ def _menu(
         console.print("[yellow]Choose a displayed option.[/yellow]")
 
 
+# Completes an approved password reset while keeping the private receipt in the OS credential manager until the password change succeeds.
+def _check_recovery_request(api, request_id: int, receipt: str):
+    state = api.recovery_status(request_id, receipt)
+    while state.get("status") == "PENDING":
+        _show(state, "Recovery request")
+        if not Confirm.ask("Still pending. Check again?", default=True):
+            return
+        state = api.recovery_status(request_id, receipt)
+    if state.get("reset_token"):
+        new_password = Prompt.ask("New password", password=True)
+        confirmation = Prompt.ask("Confirm new password", password=True)
+        if new_password != confirmation:
+            console.print("[red]Passwords do not match. Check the request again to rotate and retrieve a fresh token.[/red]")
+            return
+        api.complete_password_reset(state["reset_token"], new_password, confirmation)
+        clear_recovery_receipt(request_id)
+        console.print("[green]Password changed. Sign in with the new password.[/green]")
+    elif state.get("status") in ("REJECTED", "EXPIRED"):
+        clear_recovery_receipt(request_id)
+        console.print(f"[yellow]The recovery request is {state['status'].lower()}. Submit a new request if needed.[/yellow]")
+
+
 # Runs the unauthenticated welcome flow, supports registration or sign-in, persists a successful login token, and then enters the authenticated dashboard. It keeps guest actions separate from verified financial operations.
 def _guest_then_dashboard():
     api = NKChainClient()
@@ -113,6 +135,7 @@ def _guest_then_dashboard():
                     ("2", "Sign in"),
                     ("3", "About"),
                     ("4", "Recover password"),
+                    ("5", "Check password reset request"),
                     ("0", "Exit"),
                 ],
                 render=render_menu,
@@ -121,6 +144,17 @@ def _guest_then_dashboard():
             if choice == "0": return
             if choice == "3":
                 _show("Balances are derived from double-entry ledger postings. Transfers are atomic and use stable idempotency references.", "About NKChain")
+                continue
+            if choice == "5":
+                request_id = IntPrompt.ask("Recovery request ID")
+                receipt = get_recovery_receipt(request_id)
+                if not receipt:
+                    console.print("[yellow]No private receipt for that request is stored in this OS credential manager.[/yellow]")
+                    continue
+                try:
+                    _check_recovery_request(api, request_id, receipt)
+                except (APIError, RuntimeError, ValueError) as exc:
+                    console.print(f"[red]{exc}[/red]")
                 continue
             if choice == "4":
                 username = Prompt.ask("Username").strip()
