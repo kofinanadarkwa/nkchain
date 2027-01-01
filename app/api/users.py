@@ -4,6 +4,7 @@
 """User registration and verified-administrator user management."""
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
+from app.schemas.base import StrictRequestModel
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.core.security import require_verified_admin
@@ -17,7 +18,7 @@ from app.core.rate_limit import enforce_ip_rate_limit
 
 router = APIRouter(prefix="/users", tags=["Users"])
 
-class VerificationUpdate(BaseModel):
+class VerificationUpdate(StrictRequestModel):
     is_verified: bool
 
 @router.post("/", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
