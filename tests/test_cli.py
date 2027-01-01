@@ -522,6 +522,78 @@ def test_transaction_inspection_renders_ledger_postings(monkeypatch):
 
 
 
+def test_pending_financial_operations_persist_per_user_and_type(monkeypatch):
+    import client.session as session
+
+    store = {}
+    monkeypatch.setattr(
+        session.keyring, "get_password",
+        lambda service, username: store.get((service, username)),
+    )
+    monkeypatch.setattr(
+        session.keyring, "set_password",
+        lambda service, username, value: store.__setitem__((service, username), value),
+    )
+    monkeypatch.setattr(
+        session.keyring, "delete_password",
+        lambda service, username: store.pop((service, username)),
+    )
+
+    transfer = {
+        "sender_account_id": 1,
+        "receiver_account_id": 2,
+        "asset": "USDC",
+        "amount": "5.00",
+        "reference": "transfer-stable-ref",
+    }
+    funding = {
+        "account_id": 17,
+        "asset": "USDC",
+        "amount": "10.00",
+        "reference": "funding-stable-ref",
+    }
+
+    session.save_pending_financial_operation(7, "transfer", transfer)
+    session.save_pending_financial_operation(7, "funding", funding)
+    session.save_pending_financial_operation(8, "transfer", {**transfer, "reference": "other-user-ref"})
+
+    assert session.get_pending_financial_operation(7, "transfer") == transfer
+    assert session.get_pending_financial_operation(7, "funding") == funding
+    assert session.get_pending_financial_operation(8, "transfer")["reference"] == "other-user-ref"
+
+    session.clear_pending_financial_operation(7, "transfer")
+    assert session.get_pending_financial_operation(7, "transfer") is None
+    assert session.get_pending_financial_operation(7, "funding") == funding
+    assert session.get_pending_financial_operation(8, "transfer") is not None
+
+
+def test_financial_operation_is_saved_before_request_and_retained_after_timeout(monkeypatch):
+    saved = []
+    cleared = []
+    payload = {
+        "sender_account_id": 1,
+        "receiver_account_id": 2,
+        "asset": "USDC",
+        "amount": "5.00",
+        "reference": "stable-transfer-ref",
+    }
+
+    monkeypatch.setattr(cli, "save_pending_financial_operation",
+                        lambda user_id, kind, value: saved.append((user_id, kind, value)))
+    monkeypatch.setattr(cli, "clear_pending_financial_operation",
+                        lambda user_id, kind: cleared.append((user_id, kind)))
+
+    class FakeClient:
+        def transfer(self, sender, receiver, asset, amount, reference):
+            assert saved == [(7, "transfer", payload)]
+            raise cli.OutcomeUnknownError("The outcome is unknown.")
+
+    cli._submit_financial_operation(FakeClient(), 7, "transfer", payload)
+
+    assert saved == [(7, "transfer", payload)]
+    assert cleared == []
+
+
 
 
 # Verifies the interactive-only entry point rejects legacy direct-command arguments with the documented exit behavior.
