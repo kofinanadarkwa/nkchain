@@ -18,6 +18,7 @@ from app.models.password_reset import PasswordResetRequest
 from app.models.audit import AuditLog
 from app.models.rate_limit import RateLimitBucket
 from app.services.user_service import create_user as create_user_service, has_verified_administrator
+from app.services.password_recovery_service import cancel_open_recovery_requests
 from app.core.rate_limit import enforce_ip_rate_limit, user_rate_limit
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
@@ -210,8 +211,11 @@ def recovery_request_status(client_request: Request, request_id: int = Path(gt=0
     if request is None or not secrets.compare_digest(request.receipt_hash, _digest(receipt)):
         raise HTTPException(status_code=404, detail="Recovery request not found.")
     now = datetime.now(timezone.utc)
-    if request.status == "PENDING" and _aware(request.expires_at) <= now:
+    if request.status in {"PENDING", "APPROVED"} and _aware(request.expires_at) <= now:
         request.status = "EXPIRED"
+        request.reset_token_hash = None
+        request.reset_token_expires_at = None
+        request.reset_token_delivered_at = None
         db.commit()
     result = {"request_id": request.id, "status": request.status}
     if request.status == "APPROVED":
@@ -236,11 +240,13 @@ def reset_password(payload: PasswordChange, client_request: Request, db: Session
                .with_for_update().first())
     if (request is None or request.consumed_at is not None or request.status != "APPROVED"
         or request.reset_token_expires_at is None
+        or _aware(request.expires_at) <= now
         or _aware(request.reset_token_expires_at) <= now):
         raise HTTPException(status_code=400, detail="Reset token is invalid, expired or already used.")
     user = db.query(User).filter(User.id == request.user_id).with_for_update().first()
     if user is None:
         raise HTTPException(status_code=400, detail="Reset token is invalid.")
+    cancel_open_recovery_requests(db, user.id, exclude_request_id=request.id)
     user.password_hash = hash_password(payload.new_password)
     user.token_version += 1
     user.failed_login_attempts = 0
@@ -264,6 +270,7 @@ def update_recovery_phrase(payload: RecoveryPhraseUpdate, request: Request,
         db.commit()
         raise HTTPException(status_code=401, detail="Current password is incorrect")
     user.failed_login_attempts = 0
+    cancel_open_recovery_requests(db, user.id)
     user.reset_phrase_hash = hash_password(payload.reset_phrase)
     user.token_version += 1
     db.add(AuditLog(actor_user_id=user.id, action="RECOVERY_PHRASE_CHANGED",
