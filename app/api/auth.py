@@ -195,7 +195,7 @@ def create_recovery_request(payload: RecoveryRequestCreate, client_request: Requ
             "message": "Save this private receipt. Use it to check the administrator's decision."}
 
 @router.get("/recovery-requests/{request_id}/status")
-def recovery_request_status(request_id: int = Path(gt=0), client_request: Request = ... ,
+def recovery_request_status(client_request: Request, request_id: int = Path(gt=0),
                             receipt: str = Query(min_length=32, max_length=256),
                             db: Session = Depends(get_db)):
     enforce_ip_rate_limit(db, client_request, "recovery-status", 10)
