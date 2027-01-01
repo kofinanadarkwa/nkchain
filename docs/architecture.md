@@ -434,11 +434,11 @@ flowchart TD
     START([Run nkchain]) --> HEALTH["Check API health"]
     HEALTH --> SESSION{"Token available<br/>in OS credential manager?"}
     SESSION -->|No| GUEST["Welcome menu"]
-    GUEST --> REGISTER["Create profile"]
+    GUEST --> REGISTER["Create account"]
     GUEST --> LOGIN["Sign in"]
-    GUEST --> RECOVERY["Existing account"]
-    RECOVERY --> RECOVER["Recover password"]
-    RECOVERY --> STATUS["Check password reset request"]
+    GUEST --> RECOVERY["Account recovery"]
+    RECOVERY --> RECOVER["Submit password recovery request"]
+    RECOVERY --> STATUS["Check recovery request status"]
     RECOVERY -->|Back| GUEST
     GUEST --> ABOUT["About NKChain"]
     GUEST --> EXIT([Exit])
