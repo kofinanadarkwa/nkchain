@@ -12,6 +12,9 @@ from app.models.user import User
 # Exercises registration, login and bearer-authenticated account creation as one end-to-end identity workflow.
 def test_registration_login_and_bearer_authenticated_account_creation(client, db, monkeypatch):
     monkeypatch.setenv("JWT_SECRET_KEY", "test-only-secret-key-that-is-long-enough-for-hmac")
+    from scripts.provision_admin import provision_admin
+    provision_admin(db, "auth_assets_bootstrap_admin", "bootstrap-password-123")
+    db.commit()
     registration = client.post("/users/", json={
         "username": "auth_customer", "password": "CorrectHorseBattery12!", "reset_phrase": "a-private-recovery-phrase-with-words", "reset_phrase_confirmation": "a-private-recovery-phrase-with-words"
     })
