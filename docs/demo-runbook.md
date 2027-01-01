@@ -51,16 +51,21 @@ method. Do not use `Base.metadata.create_all()` to prepare the demo schema.
 
 ## 2. Provision the first administrator and start the application
 
-The first verified administrator is provisioned through a trusted local
-operator utility, not public registration. Run it after the demo database and
-environment variables are configured:
+The first human identity on a fresh demo database must be the initial verified
+administrator. Provision it through the trusted local operator utility, never
+through public registration. First apply the schema migrations, then run the
+utility after the demo database and environment variables are configured:
 
 ```powershell
+alembic upgrade head
 python -m scripts.provision_admin
 ```
 
 Enter an administrator username and a password of at least 12 characters
-when prompted. Remember these credentials for the UI sign-in.
+when prompted. Remember these credentials for the UI sign-in. The script
+creates the first human user as a verified ADMIN. Until that verified
+administrator exists, both public customer-registration endpoints return
+HTTP 403; this is enforced by FastAPI, not merely hidden in the CLI.
 
 Start the FastAPI backend in terminal A:
 
@@ -86,14 +91,15 @@ arguments: the supported client is interactive-only.
 At the **Welcome to NKChain** menu:
 
 1. Select **Create account** and register `demo_alice` with a strong demo
-   password and a private recovery phrase.
+   password and a private recovery phrase. Registration is now enabled because
+   the initial administrator was provisioned in section 2.
 2. Return to the welcome menu and repeat **Create account** for `demo_bob`.
-3. To authenticate an existing user, select **Sign in** directly
-   from the welcome menu.
-4. Select **Sign in** and log in using the administrator credentials created
-   in step 2 of the runbook.
+3. Select **Sign in** and log in using the administrator credentials created
+   in section 2 of the runbook.
 
-The **Create account** submenu intentionally offers no administrator option. Public registration always creates an unverified customer. The first administrator was provisioned separately in step 2 by the trusted operator utility; this is not a self-service or public registration path.\n\nThe **Account recovery** submenu is reserved for account-recovery actions:
+The **Create account** submenu intentionally offers no administrator option. Public registration always creates an unverified customer and the backend keeps it disabled until the initial verified administrator has been provisioned by the trusted operator utility. This is not a self-service or public registration path.
+
+The **Account recovery** submenu is reserved for account-recovery actions:
 **Submit password recovery request** and **Check recovery request status**. These remain
 available without an active session so a locked-out user can recover access.
 
