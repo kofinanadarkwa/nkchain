@@ -105,7 +105,6 @@ def transfer_funds(
         receiver_account_id=receiver_account_id,
         asset=asset,
         amount=amount,
+        request_hash=fingerprint,
     )
-    transaction.request_hash = fingerprint
-    db.flush()
     return transaction
