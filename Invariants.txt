@@ -21,7 +21,7 @@ This document records properties that must remain true as NKChain evolves. These
 
 5. **A financial posting is atomic.** A transaction header and all of its ledger entries must commit together or roll back together. No partial posting may become visible as a completed operation.
 
-6. **Posted ledger entries are append-only.** Existing entries must not be updated or deleted. Corrections are represented by new compensating postings, preserving the original financial history.
+6. **Ledger history is database-enforced as immutable.** Ledger entries reject UPDATE and DELETE; transaction headers reject UPDATE and DELETE; both ledger tables reject TRUNCATE. Corrections are represented by new compensating postings, preserving the original financial history.
 
 7. **Financial amounts use exact decimal arithmetic.** Use Python `Decimal` and the database numeric type; do not use binary floating-point for monetary calculations or API serialization.
 
@@ -136,3 +136,10 @@ This document records properties that must remain true as NKChain evolves. These
 54. **Trusted operator credential changes clear authentication lockouts and are audited.** Password provisioning and administrator provisioning clear every persisted throttle bucket for the normalized username across actions and source IPs, reset legacy per-user lockout counters, invalidate prior sessions through token_version and write an audit event in the same transaction. Operator audit events use a null actor_user_id and actor_source=TRUSTED_LOCAL_OPERATOR; they are not falsely attributed to the affected user.
 
 55. **Existing-account administrator provisioning requires explicit confirmation.** The trusted CLI provisioning script explains that an existing account's password will be replaced and its role and verification state elevated, and requires the operator to type yes. The provisioning function also rejects an existing account unless its caller explicitly supplies confirmation.
+
+
+56. **Ledger transaction headers are immutable from insertion.** Reference, status, reversal lineage and request fingerprint are supplied when the header is inserted. Transfer and funding services must not create a header and later update its request_hash; PostgreSQL rejects all header UPDATE and DELETE operations.
+
+57. **PostgreSQL enforces completed transaction completeness and per-asset balance.** Deferred constraint triggers evaluate the final transaction state at commit. A COMPLETED transaction must contain at least one ledger entry, and every asset represented must satisfy SUM(debits) = SUM(credits) independently. Netting different assets is never accepted. The migration refuses to install these controls if historical transactions already violate the invariant; those records require reconciliation first.
+
+58. **Ledger tables cannot be truncated.** PostgreSQL statement-level triggers reject TRUNCATE on ledger_transactions and ledger_entries, complementing row-level UPDATE/DELETE protection. These controls protect ordinary database operations; trusted database owners and superusers remain capable of disabling or bypassing triggers and must be tightly controlled.
