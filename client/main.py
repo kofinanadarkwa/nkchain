@@ -275,17 +275,24 @@ def _dashboard():
                     _show(api.list_assets(), "Registered assets")
                 continue
             # Asset discovery is public; only registry mutations require admin permissions.
-            modules = ["Asset registry"] + [label for perm, label in [
+            customer_modules = [
                 ("account:read", "Accounts"),
                 ("transfer:create", "Transfers"),
                 ("balance:read", "Balances"),
+            ]
+            administrative_modules = [
                 ("asset:create", "Asset administration"),
                 ("user:read", "User administration"),
-                ("password-reset:review", "Password recovery requests"),
-                ("transaction:reverse", "Transaction reversals"),
                 ("funding:create", "System funding"),
+                ("transaction:reverse", "Transaction reversals"),
+                ("password-reset:review", "Password recovery requests"),
                 ("audit:read", "Administrative audit log"),
-            ] if perm in permissions]
+            ]
+            modules = (
+                [label for perm, label in customer_modules if perm in permissions]
+                + ["Asset registry"]
+                + [label for perm, label in administrative_modules if perm in permissions]
+            )
             menu_options = [(str(i), label) for i, label in enumerate(modules, 1)]
             menu_options.extend([
                 ("P", "Profile and security"),
