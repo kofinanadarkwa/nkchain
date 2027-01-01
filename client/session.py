@@ -75,5 +75,6 @@ def clear_recovery_receipt(request_id: int) -> None:
             keyring.delete_password(_SERVICE, _RECOVERY_USERNAME)
     except PasswordDeleteError:
         pass
-    except Exception as exc:
-        raise RuntimeError("Could not clear the stored recovery receipt.") from exc
+    except Exception:
+        # Receipt cleanup is best-effort after the server has already consumed it.
+        pass
