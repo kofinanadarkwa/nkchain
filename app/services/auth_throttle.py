@@ -14,6 +14,12 @@ from app.models.auth_attempt import AuthAttempt
 _FAILURE_DELAYS_SECONDS = (0, 2, 5, 15, 30, 60, 120, 300)
 
 
+def username_key_hash(username: str) -> str:
+    """Return a stable keyed digest for all throttle buckets belonging to a user."""
+    normalized_username = username.strip().casefold()
+    return hash_identifier(f"auth-throttle-user:{normalized_username}")
+
+
 def _key(action: str, username: str, request: Request) -> str:
     ip = request.client.host if request.client else "unknown-client"
     normalized_username = username.strip().casefold()
@@ -33,7 +39,8 @@ def record_failure(db: Session, action: str, username: str, request: Request) ->
     now = datetime.now(timezone.utc)
     key_hash = _key(action, username, request)
     statement = insert(AuthAttempt).values(
-        action=action, key_hash=key_hash, failure_count=1,
+        action=action, key_hash=key_hash, username_hash=username_key_hash(username),
+        failure_count=1,
         locked_until=None, updated_at=now,
     ).on_conflict_do_update(
         index_elements=["key_hash"],
@@ -58,4 +65,13 @@ def clear_failures(db: Session, action: str, username: str, request: Request) ->
     db.query(AuthAttempt).filter(AuthAttempt.key_hash == key_hash).delete(
         synchronize_session=False
     )
+    db.flush()
+
+
+
+def clear_user_failures(db: Session, username: str) -> None:
+    """Clear every action/IP throttle bucket for one username."""
+    db.query(AuthAttempt).filter(
+        AuthAttempt.username_hash == username_key_hash(username)
+    ).delete(synchronize_session=False)
     db.flush()
