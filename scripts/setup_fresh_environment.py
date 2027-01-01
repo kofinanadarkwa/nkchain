@@ -59,11 +59,9 @@ def _database_url(name: str) -> URL:
 
 def _same_database(left: URL, right: URL) -> bool:
     """Compare database endpoints without comparing or exposing passwords."""
-    return (
-        (left.host or "").casefold() == (right.host or "").casefold()
-        and left.port == right.port
-        and left.database == right.database
-    )
+    # Database names must differ even when URLs point at different host aliases.
+    # This conservative rule prevents accidental reuse of the test DB name.
+    return left.database == right.database
 
 
 def _migration_heads() -> set[str]:
