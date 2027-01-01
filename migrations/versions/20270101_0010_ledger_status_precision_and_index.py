@@ -194,11 +194,9 @@ def upgrade():
         EXECUTE FUNCTION nkchain_enforce_ledger_asset_precision();
     """)
 
-    op.create_index(
-        "ix_ledger_entries_transaction_id",
-        "ledger_entries",
-        ["transaction_id"],
-        unique=False,
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_ledger_entries_transaction_id "
+        "ON ledger_entries (transaction_id)"
     )
 
 
@@ -213,11 +211,8 @@ def downgrade():
         existing_type=sa.Numeric(), type_=sa.Numeric(38, 18), existing_nullable=False,
         postgresql_using="credit::numeric(38,18)",
     )
-    op.drop_index(
-        "ix_ledger_entries_transaction_id",
-        table_name="ledger_entries",
-        if_exists=True,
-    )
+    # Retain the lookup index on downgrade: it may have existed before this
+    # revision (for example, created by an application startup metadata check).
     op.execute(
         "DROP TRIGGER IF EXISTS trg_ledger_entries_asset_precision ON ledger_entries"
     )
