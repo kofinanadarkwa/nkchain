@@ -411,3 +411,16 @@ former direct-command/headless interface is not part of the current design.
 - `client/main.py`, `client/api_client.py`, `client/session.py` — interactive
   terminal, HTTP adapter and local token storage.
 - `migrations/` — explicit Alembic schema history.
+
+
+## Password recovery and authentication throttling
+
+The recovery path is separate from user administration and ledger operations.
+
+Registration stores the password hash and recovery-phrase hash. The user submits a username and phrase; the API verifies the phrase, enforces rate limits, stores a pending request and returns a private receipt. A verified administrator can read request metadata and approve or reject. The administrator never receives the phrase, receipt, password or reset token. The user polls with the receipt; after approval the API generates a random one-time reset token, stores only its hash and delivers it once with a five-minute expiry. The password-reset endpoint consumes the token atomically, replaces the password hash and increments token_version.
+
+PostgreSQL row locks serialize recovery submissions and token consumption. Per-user request controls are one request every 30 minutes and three in a rolling 24 hours. Fixed 15-minute IP buckets additionally allow 10 login attempts and five recovery submissions. The counters are updated with an atomic PostgreSQL upsert and store only a hash of the client address.
+
+Login failures are counted under a locked user row. The fourth consecutive incorrect password sets a 30-minute locked_until. This state is checked only by the login endpoint: it is not consulted by account ownership, transfer validation, ledger posting or incoming-transfer processing. A successful password reset increments token_version, clearing the lockout and invalidating every previously issued session.
+
+The sequence is: User registration → phrase verification → pending request → administrator decision → private receipt polling → one-time five-minute token → password change and session invalidation.
