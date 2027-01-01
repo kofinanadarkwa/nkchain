@@ -115,7 +115,7 @@ def get_transfer(reference: str = Path(min_length=1, max_length=100), db: Sessio
     }
 
 
-@router.post("/{transaction_id}/reverse", response_model=TransferResponse)
+@router.post("/{transaction_id}/reverse", response_model=TransferResponse, dependencies=[Depends(user_rate_limit("transaction_reverse", 10))])
 # Runs an administrator-authorized compensating reversal and records its audit event in the same commit. It checks for an existing matching audit record so retries do not duplicate the audit trail.
 def reverse_transfer_endpoint(payload: ReversalCreate, transaction_id: int = Path(gt=0),
                               db: Session = Depends(get_db),
