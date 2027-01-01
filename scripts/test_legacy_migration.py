@@ -24,14 +24,22 @@ DATABASE_URL = os.getenv("LEGACY_TEST_DATABASE_URL")
 # Validates that the supplied database URL points to the explicitly named legacy migration test database. This guard is essential because the harness creates and upgrades schema objects.
 def require_dedicated_database(url: str) -> None:
     database = make_url(url).database or ""
-    if not database.endswith("nkchain_legacy_test"):
+    if not (
+        database.endswith("nkchain_legacy_test")
+        or database.endswith("nkchain_legacy_no_status_test")
+    ):
         raise RuntimeError(
-            "Refusing to run: target database name must end with nkchain_legacy_test."
+            "Refusing to run: target database must be a dedicated NKChain legacy test database."
         )
 
 
 # Builds the historical pre-hardening database schema and representative legacy data. It gives the migration test a realistic starting point for verifying compatibility and data preservation.
-def create_legacy_schema(engine) -> None:
+def create_legacy_schema(engine, include_status_constraint: bool = True) -> None:
+    status_constraint = (
+        ", CONSTRAINT check_transaction_status "
+        "CHECK (status IN ('PENDING', 'COMPLETED', 'FAILED'))"
+        if include_status_constraint else ""
+    )
     statements = [
         """CREATE TABLE users (
             id SERIAL PRIMARY KEY,
@@ -66,10 +74,9 @@ def create_legacy_schema(engine) -> None:
             id SERIAL PRIMARY KEY,
             reference VARCHAR(100) NOT NULL UNIQUE,
             status VARCHAR(20) NOT NULL,
-            created_at TIMESTAMPTZ NOT NULL,
-            CONSTRAINT check_transaction_status
-                CHECK (status IN ('PENDING', 'COMPLETED', 'FAILED'))
-        )""",
+            created_at TIMESTAMPTZ NOT NULL
+            {status_constraint}
+        )""".format(status_constraint=status_constraint),
         """CREATE TABLE ledger_entries (
             id SERIAL PRIMARY KEY,
             transaction_id INTEGER NOT NULL REFERENCES ledger_transactions(id),
@@ -151,6 +158,13 @@ def verify_migration(engine) -> None:
     assert {"password_hash", "role", "is_verified", "token_version", "is_admin"} <= user_columns
     transaction_columns = {
         c["name"] for c in inspector.get_columns("ledger_transactions")
+    }
+    status_checks = {
+        item["name"] for item in inspector.get_check_constraints("ledger_transactions")
+    }
+    assert "check_transaction_status" in status_checks
+    assert "ix_ledger_entries_transaction_id" in {
+        item["name"] for item in inspector.get_indexes("ledger_entries")
     }
     assert {"request_hash", "reversal_of_id"} <= transaction_columns
 
@@ -234,7 +248,10 @@ def main() -> int:
     try:
         if inspect(engine).get_table_names():
             raise RuntimeError("Legacy migration test database must be empty.")
-        create_legacy_schema(engine)
+        include_status_constraint = os.getenv(
+            "LEGACY_TEST_WITH_STATUS_CONSTRAINT", "true"
+        ).strip().lower() in {"1", "true", "yes"}
+        create_legacy_schema(engine, include_status_constraint=include_status_constraint)
         upgrade_database(DATABASE_URL)
         verify_migration(engine)
         print("Legacy database migration passed; seeded financial records survived.")
