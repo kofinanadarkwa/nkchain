@@ -7,7 +7,8 @@
 Run from the repository root with:
     python -m scripts.setup_fresh_environment
 
-The target database must already exist and have a name ending in "_demo".
+The target database must already exist and be named "nkchain_demo" or start
+with "nkchain_demo_".
 This utility never creates, drops, truncates, or resets a database. It only
 runs Alembic when the target has no application tables. A database already
 at the current migration head is checked read-only.
