@@ -68,6 +68,7 @@ def create_transfer(
     receiver_account_id: int,
     asset: str,
     amount: Decimal,
+    request_hash: str | None = None,
 ) -> LedgerTransaction:
     """
     Creates a balanced transfer between two accounts.
@@ -138,6 +139,7 @@ def create_transfer(
     # The transaction and its entries share the caller's DB transaction, preventing partial postings.
     transaction = LedgerTransaction(
         reference=reference,
+        request_hash=request_hash,
         status=TransactionStatus.COMPLETED.value,
     )
 
@@ -327,6 +329,7 @@ def fund_account(
     asset: str,
     amount: Decimal,
     reference: str,
+    request_hash: str | None = None,
 ) -> LedgerTransaction:
     """
     Funds a user account through the EXTERNAL_FUNDING system account.
@@ -392,6 +395,7 @@ def fund_account(
     # The funding event and both ledger rows must commit atomically as one accounting event.
     transaction = LedgerTransaction(
         reference=reference,
+        request_hash=request_hash,
         status=TransactionStatus.COMPLETED.value,
     )
 
