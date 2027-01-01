@@ -119,7 +119,7 @@ def _check_recovery_request(api, request_id: int, receipt: str):
         console.print("[green]Password changed. Sign in with the new password.[/green]")
     elif state.get("status") in ("REJECTED", "EXPIRED"):
         clear_recovery_receipt(request_id)
-        console.print(f"[yellow]The recovery request is {state['status'].lower()}. Submit a new request if needed.[/yellow]")
+        console.print(Text(f"The recovery request is {state['status'].lower()}. Submit a new request if needed.", style="yellow"))
 
 
 # Runs the unauthenticated welcome flow, supports registration or sign-in, persists a successful login token, and then enters the authenticated dashboard. It keeps guest actions separate from verified financial operations.
@@ -179,7 +179,7 @@ def _guest_then_dashboard():
                     if Confirm.ask("Check the administrator's decision now?", default=True):
                         _check_recovery_request(api, request_id, receipt)
                 except (APIError, RuntimeError, ValueError) as exc:
-                    console.print(f"[red]{exc}[/red]")
+                    console.print(Text(str(exc), style="red"))
                 continue
             username = Prompt.ask("Username").strip()
             password = Prompt.ask("Password", password=True)
@@ -201,7 +201,7 @@ def _guest_then_dashboard():
                     console.print("[green]Signed in. Session stored in the OS credential manager.[/green]")
                     break
             except (APIError, RuntimeError, ValueError) as exc:
-                console.print(f"[red]{exc}[/red]")
+                console.print(Text(str(exc), style="red"))
     finally:
         api.close()
     _dashboard()
@@ -428,7 +428,7 @@ def _dashboard():
                                 _show(api.decide_password_reset(request_id, approved), "Recovery decision")
                 elif selected == "Administrative audit log": _show(api.audit_logs())
             except (APIError,ValueError) as exc:
-                console.print(f"[red]{exc}[/red]")
+                console.print(Text(str(exc), style="red"))
     finally:
         api.close()
 
