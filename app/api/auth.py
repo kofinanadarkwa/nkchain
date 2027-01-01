@@ -7,6 +7,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field, model_validator
+from app.schemas.base import StrictRequestModel
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from app.core.security import create_access_token, get_current_user, get_token_payload, hash_password, hash_identifier, verify_password
@@ -32,7 +33,7 @@ IP_WINDOW_MINUTES = 15
 LOGIN_IP_LIMIT = 10
 RECOVERY_IP_LIMIT = 5
 
-class Registration(BaseModel):
+class Registration(StrictRequestModel):
     username: str = Field(min_length=3, max_length=50, pattern=r"^[A-Za-z0-9_.-]+$")
     password: str = Field(min_length=12, max_length=128)
     reset_phrase: str = Field(min_length=20, max_length=256)
@@ -43,15 +44,15 @@ class Registration(BaseModel):
             raise ValueError("Recovery phrases do not match")
         return self
 
-class Credentials(BaseModel):
+class Credentials(StrictRequestModel):
     username: str = Field(min_length=3, max_length=50)
     password: str = Field(min_length=12, max_length=128)
 
-class RecoveryRequestCreate(BaseModel):
+class RecoveryRequestCreate(StrictRequestModel):
     username: str = Field(min_length=3, max_length=50)
     reset_phrase: str = Field(min_length=1, max_length=256)
 
-class RecoveryPhraseUpdate(BaseModel):
+class RecoveryPhraseUpdate(StrictRequestModel):
     current_password: str = Field(min_length=12, max_length=128)
     reset_phrase: str = Field(min_length=20, max_length=256)
     reset_phrase_confirmation: str = Field(min_length=20, max_length=256)
@@ -61,7 +62,7 @@ class RecoveryPhraseUpdate(BaseModel):
             raise ValueError("Recovery phrases do not match")
         return self
 
-class PasswordChange(BaseModel):
+class PasswordChange(StrictRequestModel):
     reset_token: str = Field(min_length=32, max_length=256)
     new_password: str = Field(min_length=12, max_length=128)
     password_confirmation: str = Field(min_length=12, max_length=128)
