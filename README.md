@@ -12,6 +12,7 @@ The FastAPI backend is authoritative for identity, authorization, account owners
 - Double-entry ledger postings and ledger-derived per-asset balances.
 - Transfer idempotency bound to a normalized request fingerprint and URL-safe references; historical slash-bearing references remain retrievable.
 - PostgreSQL advisory locks for same-reference retries and ordered row locks for spend checks.
+- CLI persistence of unresolved transfer/funding requests in the OS credential manager, preserving the exact payload and idempotency reference across restarts.
 - Append-only ledger protection and linked compensating reversals.
 - Administrator verification, asset management, system funding through `EXTERNAL_FUNDING`, approved password recovery and audit logs.
 - Rich interactive terminal dashboard using one shared HTTPX API adapter.
