@@ -120,7 +120,7 @@ This document records properties that must remain true as NKChain evolves. These
 
 47. **Authentication endpoints have network-level throttles.** Login and recovery-status polling allow 10 requests per client IP per fixed 15-minute window; registration, recovery submission, phrase enrollment and password-reset attempts allow five each per client IP per fixed 15-minute window. PostgreSQL atomic upserts make counters consistent across workers. Only a one-way hash of the client address is stored.
 
-48. **A successful login resets consecutive failures.** A successful password reset also clears login failures and the active login lock. Expired locks no longer prevent login.
+48. **Authentication throttles are scoped to action, normalized username and source IP.** Failed login, recovery-phrase and recovery-phrase-change checks use independent keyed buckets; increasing delays apply to the source tuple, not globally to a user. A successful check clears only its matching bucket. Unknown-user login and recovery checks perform comparable password-hash work and use generic public responses. A login attack from one address must not prevent the legitimate user authenticating from another address.
 
 49. **No administrator password provisioning API exists.** Administrators may verify users and approve/reject recovery requests, but cannot set customer passwords through normal admin routes or the interactive admin UI. Trusted local deployment-operator scripts are a separate break-glass capability and must remain restricted to server operators.
 
