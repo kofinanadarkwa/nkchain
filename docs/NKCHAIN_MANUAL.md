@@ -204,23 +204,25 @@ After checking API health, the welcome menu presents **Create account**, **Sign 
 
 **Verified customer dashboard**
 
-- Accounts: Create account; View my accounts; View account details.
-- Transfers: Make a transfer; View transaction history; View transaction details and ledger postings.
-- Balances: view ledger-derived balances for a selected customer account.
-- Asset registry: browse registered assets.
-- Profile and security: View profile and permissions; Set or update recovery phrase.
-- Sign out.
+1. Accounts: Create account; View my accounts; View account details.
+2. Transfers: Make a transfer; View transaction history; View transaction details and ledger postings.
+3. Balances: view ledger-derived balances for a selected customer account.
+4. Asset registry: browse registered assets.
+P. Profile and security: View profile and permissions; Set or update recovery phrase.
+0. Sign out.
 
 **Verified administrator dashboard**
 
-The administrator receives the customer workflows allowed by the permission set, plus these administrative modules:
+The administrator receives the customer workflows allowed by the permission set, plus these additional modules:
 
-- Asset administration: Register new asset; Activate asset; Deactivate asset.
-- User administration: View registered users; Change user verification status.
-- System funding: fund a customer account through the EXTERNAL_FUNDING system account.
-- Transaction reversals: post a compensating reversal for a completed transaction.
-- Password recovery requests: review and approve or reject pending requests.
-- Administrative audit log: view recorded administrative events.
+5. Asset administration: Register new asset; Activate asset; Deactivate asset.
+6. User administration: View registered users; Change user verification status.
+7. System funding: fund a customer account through the EXTERNAL_FUNDING system account.
+8. Transaction reversals: post a compensating reversal for a completed transaction.
+9. Password recovery requests: review and approve or reject pending requests.
+10. Administrative audit log: view recorded administrative events.
+
+When all listed permissions are present, the numbers above are stable. If a permission is absent, that module is omitted and the remaining numeric options are compacted.
 
 Dashboard modules are displayed only when the backend returns the corresponding permission. The CLI's visibility rules are for usability; FastAPI remains the authorization boundary. Administrators cannot view recovery secrets or provision customer passwords.
 
