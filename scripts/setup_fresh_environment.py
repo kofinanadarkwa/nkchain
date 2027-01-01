@@ -58,7 +58,7 @@ def _database_url(name: str) -> URL:
 
 
 def _same_database(left: URL, right: URL) -> bool:
-    """Compare database endpoints without comparing or exposing passwords."""
+    """Reject a target that reuses the test database name."""
     # Database names must differ even when URLs point at different host aliases.
     # This conservative rule prevents accidental reuse of the test DB name.
     return left.database == right.database
