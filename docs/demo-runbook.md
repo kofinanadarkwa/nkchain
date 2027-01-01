@@ -93,7 +93,7 @@ At the **Welcome to NKChain** menu:
 4. Select **Sign in** and log in using the administrator credentials created
    in step 2 of the runbook.
 
-The **Account recovery** submenu is reserved for account-recovery actions:
+The **Create account** submenu intentionally offers no administrator option. Public registration always creates an unverified customer. The first administrator was provisioned separately in step 2 by the trusted operator utility; this is not a self-service or public registration path.\n\nThe **Account recovery** submenu is reserved for account-recovery actions:
 **Submit password recovery request** and **Check recovery request status**. These remain
 available without an active session so a locked-out user can recover access.
 
