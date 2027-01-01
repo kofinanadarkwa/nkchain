@@ -347,7 +347,7 @@ Open these files in this order:
 
 NKChain uses a phrase-verified, administrator-approved recovery workflow rather than email reset. At registration, the user confirms a private recovery phrase; only a slow hash is persisted. The backend verifies the phrase before creating a request. A verified administrator sees request metadata and may approve or reject, but never receives the phrase, private receipt, password or reset token.
 
-The requester polls with a random receipt whose hash is stored in PostgreSQL. After approval, the system generates a random reset token, stores only its SHA-256 hash and delivers the token once with a five-minute expiry. Token consumption, password-hash replacement, token-version increment and lockout clearing are atomic. This invalidates all previously issued sessions.
+The requester polls with a random receipt whose hash is stored in PostgreSQL. After approval, each receipt-authenticated poll rotates the random reset token, stores only its SHA-256 hash and delivers the latest token with a five-minute expiry; only the latest token is valid. Token consumption, password-hash replacement, token-version increment and lockout clearing are atomic. This invalidates all previously issued sessions.
 
 The user-level recovery controls are one request every 30 minutes and three requests in a rolling 24 hours. Five incorrect phrase attempts trigger a 30-minute phrase-verification cooldown. Login locks for 30 minutes after four consecutive incorrect passwords. Persistent PostgreSQL fixed-window counters additionally limit login to 10 attempts and recovery to five attempts per client IP per 15 minutes.
 
