@@ -29,6 +29,7 @@ def _expect_database_rejection(engine, operation, label: str) -> None:
         transaction = connection.begin()
         try:
             operation(connection)
+            connection.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
         except DBAPIError:
             transaction.rollback()
             return
