@@ -343,10 +343,11 @@ migrations/env.py
     complete model metadata.
 
 migrations/versions/20261227_0001_schema_compat_and_integrity.py
-    Creates missing schema objects, adds compatibility fields and installs
-    the ledger append-only trigger.
-    Why it matters: supports a fresh schema and selected legacy alignment
-    without rebuilding existing financial records.
+    Defines the five foundational tables with migration-owned DDL, adds
+    selected legacy compatibility fields and installs the ledger-entry
+    append-only trigger.
+    Why it matters: schema history is independent of current ORM metadata,
+    while supported legacy financial records remain in place.
 
 migrations/versions/20261227_0002_admin_audit_and_sessions.py
     Adds audit_logs and revoked_tokens tables and supporting indexes.
@@ -376,12 +377,26 @@ scripts/set_user_password.py
     Why it matters: supports controlled credential migration and invalidates
     old sessions without silently changing privileges.
 
+migrations/versions/20270101_0009_ledger_database_guards.py
+    Makes transaction headers immutable, blocks TRUNCATE on both ledger
+    tables and adds deferred PostgreSQL checks for completed transaction
+    completeness and per-asset debit/credit equality.
+    Why it matters: financial invariants remain enforced when API and service
+    validation are bypassed. It refuses installation over inconsistent
+    historical postings.
+
 scripts/test_legacy_migration.py
     Creates a representative legacy schema, seeds data, runs Alembic and
-    verifies data preservation, balanced entries and append-only protection.
+    verifies data preservation and the expected schema.
     Why it matters: tests migration behavior against populated legacy data,
     not only an empty database. Requires a dedicated empty database ending
     in nkchain_legacy_test.
+
+scripts/verify_ledger_database_guards.py
+    Exercises ledger UPDATE, DELETE and TRUNCATE rejection plus deferred
+    per-asset balancing against a migrated database, rolling back probe data.
+    Why it matters: verifies the actual PostgreSQL triggers on fresh and
+    populated legacy migration targets.
 
 funding_smoke_test.py
     Exercises the internal funding service only against the dedicated nkchain_demo database.
