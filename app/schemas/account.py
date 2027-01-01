@@ -5,10 +5,11 @@
 
 """Account API contracts. Ownership is always derived from the bearer identity."""
 from pydantic import BaseModel, ConfigDict, Field
+from app.schemas.base import StrictRequestModel
 
 
 # Validates an account-creation request. The optional user_id exists only for older clients; the API derives actual ownership from the authenticated user.
-class AccountCreate(BaseModel):
+class AccountCreate(StrictRequestModel):
     # Optional only for compatibility with older clients. The API never trusts
     # this value to choose ownership; if supplied, it must match the caller.
     user_id: int | None = Field(default=None, gt=0)
