@@ -120,7 +120,7 @@ class RequestBoundaryMiddleware:
         client_host = request.client.host if request.client else "unknown-client"
         client_key = hash_identifier(client_host)[:16]
         async def observed_send(message: Message) -> None:
-            if message["type"] == "http.response.start" and message.get("status") in {401, 403, 423, 429}:
+            if message["type"] == "http.response.start" and message.get("status") in {400, 401, 403, 413, 415, 422, 423, 429}:
                 logger.warning(
                     "security.http_denied",
                     extra={"path": scope.get("path"), "method": method,
