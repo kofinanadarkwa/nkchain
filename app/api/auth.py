@@ -261,10 +261,18 @@ def reset_password(payload: PasswordChange, db: Session = Depends(get_db)):
     return {"message": "Password changed. All previous sessions have been invalidated."}
 
 @router.put("/recovery-phrase")
-def update_recovery_phrase(payload: RecoveryPhraseUpdate,
+def update_recovery_phrase(payload: RecoveryPhraseUpdate, request: Request,
         user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    _enforce_ip_rate_limit(db, request, "recovery-phrase", RECOVERY_IP_LIMIT)
+    user = db.query(User).filter(User.id == user.id).with_for_update().one()
     if not verify_password(payload.current_password, user.password_hash):
+        user.failed_login_attempts += 1
+        if user.failed_login_attempts >= LOGIN_FAILURE_LIMIT:
+            user.failed_login_attempts = 0
+            user.locked_until = datetime.now(timezone.utc) + timedelta(minutes=LOGIN_LOCK_MINUTES)
+        db.commit()
         raise HTTPException(status_code=401, detail="Current password is incorrect")
+    user.failed_login_attempts = 0
     user.reset_phrase_hash = hash_password(payload.reset_phrase)
     user.token_version += 1
     db.add(AuditLog(actor_user_id=user.id, action="RECOVERY_PHRASE_CHANGED",
