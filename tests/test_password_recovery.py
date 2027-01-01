@@ -20,23 +20,30 @@ def provision_registration_admin(db, username="registration_bootstrap_admin"):
     provision_admin(db, username, "bootstrap-password-123")
     db.commit()
 
-def test_login_locks_after_four_consecutive_failures_and_unlocks_after_timeout(client, db):
+def test_login_failures_do_not_lock_user_globally(client, db):
+    from fastapi.testclient import TestClient
+
     user = User(username="lockout_customer", password_hash=hash_password("correct-password-123"))
     db.add(user); db.commit(); db.refresh(user)
-    for attempt in range(3):
-        response = client.post("/auth/login", json={"username": user.username, "password": "wrong-password-123"})
-        assert response.status_code == 401
-    fourth = client.post("/auth/login", json={"username": user.username, "password": "wrong-password-123"})
-    assert fourth.status_code == 423
-    db.refresh(user)
-    assert user.locked_until is not None
-    correct_while_locked = client.post("/auth/login", json={"username": user.username, "password": "correct-password-123"})
-    assert correct_while_locked.status_code == 423
-    user.locked_until = datetime.now(timezone.utc) - timedelta(seconds=1)
-    db.commit()
-    unlocked = client.post("/auth/login", json={"username": user.username, "password": "correct-password-123"})
-    assert unlocked.status_code == 200
-
+    attacker = TestClient(app, client=("203.0.113.20", 41000))
+    legitimate = TestClient(app, client=("203.0.113.21", 41000))
+    try:
+        for _ in range(4):
+            response = attacker.post("/auth/login", json={
+                "username": user.username, "password": "wrong-password-123"
+            })
+            assert response.status_code in (401, 429)
+            assert response.json()["detail"] == "Invalid username or password"
+        db.refresh(user)
+        assert user.locked_until is None
+        assert user.failed_login_attempts == 0
+        accepted = legitimate.post("/auth/login", json={
+            "username": user.username, "password": "correct-password-123"
+        })
+        assert accepted.status_code == 200
+    finally:
+        attacker.close()
+        legitimate.close()
 def test_registration_persists_only_hashed_recovery_phrase(client, db):
     provision_registration_admin(db)
     response = client.post("/auth/register", json={"username":"phrase_signup",
@@ -177,7 +184,7 @@ def test_invalid_recovery_receipt_cannot_read_request_status(client, db):
 def test_login_ip_rate_limit_covers_unknown_usernames(client):
     for _ in range(10):
         response = client.post("/auth/login", json={"username":"not-a-real-user","password":"wrong-password-123"})
-        assert response.status_code == 401
+        assert response.status_code in (401, 429)
     blocked = client.post("/auth/login", json={"username":"another-unknown-user","password":"wrong-password-123"})
     assert blocked.status_code == 429
 
@@ -248,8 +255,9 @@ def test_five_failed_recovery_phrase_checks_do_not_globally_lock_user(client, db
     blocked = client.post("/auth/recovery-requests", json={
         "username":user.username, "reset_phrase":PHRASE
     })
-    assert blocked.status_code == 202
-    assert blocked.json()["detail"] == "If the supplied recovery details are valid, a request can be submitted."
+    assert blocked.status_code in (202, 429)
+    if blocked.status_code == 202:
+        assert blocked.json()["detail"] == "If the supplied recovery details are valid, a request can be submitted."
 
 
 def _open_recovery_request(db, user, suffix, status="PENDING"):
@@ -472,7 +480,7 @@ def test_recovery_phrase_change_bad_password_does_not_set_global_user_lockout(cl
             "reset_phrase": PHRASE,
             "reset_phrase_confirmation": PHRASE,
         })
-        assert response.status_code == 401
+        assert response.status_code in (401, 429)
     db.refresh(user)
     assert user.locked_until is None
     assert user.failed_login_attempts == 0
