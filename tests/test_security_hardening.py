@@ -3,9 +3,10 @@ from decimal import Decimal
 
 import pytest
 from fastapi import HTTPException
+from starlette.requests import Request
 from pydantic import ValidationError
 
-from app.core.rate_limit import enforce_user_rate_limit
+from app.core.rate_limit import enforce_ip_rate_limit, enforce_user_rate_limit
 from app.schemas.transfer import TransferCreate
 from app.schemas.funding import FundingCreate
 
@@ -78,3 +79,21 @@ def test_authenticated_rate_limit_is_independent_of_ip(db):
     with pytest.raises(HTTPException) as error:
         enforce_user_rate_limit(db, user_id=987654, action="test-operation", limit=1)
     assert error.value.status_code == 429
+
+
+def test_ip_rate_limit_is_shared_and_returns_retry_after(db):
+    request = Request({
+        "type": "http",
+        "method": "GET",
+        "path": "/",
+        "headers": [],
+        "client": ("203.0.113.25", 43210),
+        "scheme": "http",
+        "server": ("testserver", 80),
+        "query_string": b"",
+    })
+    enforce_ip_rate_limit(db, request, "test-ip-operation", limit=1)
+    with pytest.raises(HTTPException) as error:
+        enforce_ip_rate_limit(db, request, "test-ip-operation", limit=1)
+    assert error.value.status_code == 429
+    assert error.value.headers["Retry-After"] == "900"
