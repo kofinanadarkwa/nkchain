@@ -60,7 +60,13 @@ Some downgrade functions intentionally retain security/audit data. Revision
    It refuses to install the guards when reconciliation is required and
    reports sample IDs. Do not bypass these checks by disabling triggers or
    editing/deleting ledger history; investigate the affected records and use
-   an approved, auditable remediation plan.
+   an approved, auditable remediation plan. Revision 0010 widens the debit and
+   credit columns from NUMERIC(38,18) to unconstrained NUMERIC so a BEFORE
+   INSERT trigger can inspect incoming fractional scale before typmod rounding.
+   The trigger retains the old 20-integer/18-fractional capacity and enforces
+   each asset's decimal_places. The ALTER COLUMN operation may rewrite and
+   exclusively lock ledger_entries; estimate table size, disk headroom and
+   maintenance duration during rehearsal before applying it to a large ledger.
 
 ## 3. Create and validate a pre-migration backup
 
