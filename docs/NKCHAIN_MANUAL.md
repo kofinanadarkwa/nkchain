@@ -250,7 +250,7 @@ Current migration chain:
 - 20270101_0007_auth_attempt_throttling: adds persistent escalating authentication delays scoped by action, normalized username and source IP.
 - 20270101_0008_operator_audit_and_throttle_cleanup: adds username-scoped throttle digests for complete operator cleanup and supports audit events attributed to trusted local operators.
 - 20270101_0009_ledger_database_guards: protects transaction headers and both ledger tables from destructive mutation, and enforces completed-transaction completeness and per-asset balancing with deferred PostgreSQL constraint triggers.
-- 20270101_0010_ledger_status_precision_and_index: rejects entries on PENDING/FAILED transactions, enforces per-asset decimal precision in PostgreSQL, ensures the legacy transaction-status check exists, and indexes ledger_entries.transaction_id.
+- 20270101_0010_ledger_status_precision_and_index: rejects entries on PENDING/FAILED transactions, enforces per-asset decimal precision in PostgreSQL, ensures the legacy transaction-status check exists, widens the numeric columns without changing stored values so PostgreSQL can inspect incoming scale before coercion, enforces the original NUMERIC(38,18) range, and indexes ledger_entries.transaction_id.
 
 The initial revision supports a fresh schema and selected existing-schema alignment; it is not a guarantee that every historical database layout can be migrated automatically. Read the database migration runbook before upgrading an existing deployment.
 
