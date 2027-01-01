@@ -88,14 +88,14 @@ At the **Welcome to NKChain** menu:
 1. Select **Create profile** and register `demo_alice` with a strong demo
    password and a private recovery phrase.
 2. Return to the welcome menu and repeat **Create profile** for `demo_bob`.
-3. To authenticate an existing user, select **Existing account → Sign in**.
-4. Select **Existing account → Sign in** and log in using the administrator
-   credentials created in step 2 of the runbook.
+3. To authenticate an existing users, select **Sign in** directly
+   from the welcome menu.
+4. Select **Sign in** and log in using the administrator credentials created
+   in step 2 of the runbook.
 
-Password recovery and reset-request status are grouped under
-**Existing account**, because these actions are intended for people who
-already have an NKChain profile. They remain available without an active
-session so a locked-out user can recover access.
+The **Existing account** submenu is reserved for account-recovery actions:
+**Recover password** and **Check password reset request**. These remain
+available without an active session so a locked-out user can recover access.
 
 Registration is intentionally separate from verification. A new customer
 cannot perform financial operations until an administrator verifies them.
