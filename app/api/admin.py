@@ -31,7 +31,7 @@ def list_fundable_accounts(db: Session = Depends(get_db), _admin: User = Depends
     return [{"account_id": a.id, "user_id": a.user_id, "username": name, "account_type": a.account_type}
             for a, name in rows]
 
-@router.post("/funding", response_model=TransferResponse)
+@router.post("/funding", response_model=TransferResponse, dependencies=[Depends(user_rate_limit("system_funding", 10))])
 def create_system_funding(payload: FundingCreate, db: Session = Depends(get_db),
                           admin: User = Depends(require_verified_admin)):
     account = db.query(Account).filter(Account.id == payload.account_id).first()
