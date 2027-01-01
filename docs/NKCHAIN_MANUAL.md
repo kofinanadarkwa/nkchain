@@ -280,7 +280,7 @@ The user may poll the request while the administrator reviews it. The administra
 
 After approval, the user polls using the receipt. Each poll rotates the random, single-use reset token, invalidating any previously delivered token; only the latest token is valid. It expires five minutes after delivery. The CLI stores the receipt in the OS credential manager where available, so the user can resume polling later. Enter and confirm the new password immediately. Successful reset invalidates all existing sessions and clears login lockout state.
 
-If the one-time token is lost after delivery or expires, submit another recovery request after the 30-minute cooldown. Losing both the password and recovery phrase requires a separately verified operational recovery process; the administrator cannot bypass phrase verification through the normal API.
+If the token response is lost or the five-minute token expires, poll again with the same receipt to rotate and retrieve a fresh token. If the receipt itself is lost, submit another recovery request after the 30-minute cooldown. Losing both the password and recovery phrase requires a separately verified operational recovery process; the administrator cannot bypass phrase verification through the normal API.
 
 ### Recovery and login limits
 
