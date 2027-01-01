@@ -197,6 +197,7 @@ def test_timeout_is_reported_without_suggesting_blind_transfer_retry(client_fact
     [
         ("transfer", lambda api: api.transfer(1, 2, "USDC", "1.00", "stable-transfer-ref")),
         ("funding", lambda api: api.fund_user_account(17, "USDC", "1.00", "stable-funding-ref")),
+        ("reversal", lambda api: api.reverse_transaction(91, "stable-reversal-ref")),
     ],
 )
 def test_financial_request_timeout_is_marked_as_outcome_unknown(client_factory, operation, invoke):
