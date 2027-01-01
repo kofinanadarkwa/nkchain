@@ -15,6 +15,7 @@ import os
 from app.core.security import hash_password
 from app.database.connection import SessionLocal
 from app.models.user import User
+from app.services.password_recovery_service import cancel_open_recovery_requests
 
 
 # Replaces the password hash for an existing user and increments token_version to invalidate all outstanding sessions. It deliberately leaves role and verification unchanged so credential recovery cannot silently grant privileges.
@@ -23,6 +24,7 @@ def set_user_password(db, username: str, password: str) -> User:
     user = db.query(User).filter(User.username == username).with_for_update().first()
     if user is None:
         raise ValueError("User not found; this command does not create accounts.")
+    cancel_open_recovery_requests(db, user.id)
     user.password_hash = hash_password(password)
     user.token_version = (user.token_version or 0) + 1
     return user
