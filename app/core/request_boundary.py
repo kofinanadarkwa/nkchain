@@ -39,7 +39,7 @@ class RequestBoundaryMiddleware:
                 await self._reject(send, 400, "Invalid Content-Length")
                 return
 
-        if method in {"POST", "PUT", "PATCH"}:
+        if method in {"POST", "PUT", "PATCH"} and (content_length or headers.get(b"transfer-encoding")):
             content_type = headers.get(b"content-type", b"").split(b";", 1)[0].strip().lower()
             if content_type != b"application/json":
                 await self._reject(send, 415, "Content-Type must be application/json")
