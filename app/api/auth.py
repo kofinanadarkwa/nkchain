@@ -5,7 +5,7 @@
 import hashlib
 import secrets
 from datetime import datetime, timedelta, timezone
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Request, status
 from pydantic import BaseModel, Field, model_validator
 from app.schemas.base import StrictRequestModel
 from sqlalchemy.orm import Session
@@ -53,6 +53,9 @@ class Credentials(StrictRequestModel):
 class RecoveryRequestCreate(StrictRequestModel):
     username: str = Field(min_length=3, max_length=50)
     reset_phrase: str = Field(min_length=1, max_length=256)
+
+class RecoveryStatusRequest(StrictRequestModel):
+    receipt: str = Field(min_length=32, max_length=256)
 
 class RecoveryPhraseUpdate(StrictRequestModel):
     current_password: str = Field(min_length=12, max_length=128)
@@ -190,14 +193,13 @@ def create_recovery_request(payload: RecoveryRequestCreate, client_request: Requ
     return {"request_id": request.id, "receipt": receipt,
             "message": "Save this private receipt. Use it to check the administrator's decision."}
 
-@router.get("/recovery-requests/{request_id}/status")
-def recovery_request_status(client_request: Request, request_id: int = Path(gt=0),
-                            receipt: str = Query(min_length=32, max_length=256),
-                            db: Session = Depends(get_db)):
+@router.post("/recovery-requests/{request_id}/status")
+def recovery_request_status(payload: RecoveryStatusRequest, client_request: Request,
+                            request_id: int = Path(gt=0), db: Session = Depends(get_db)):
     enforce_ip_rate_limit(db, client_request, "recovery-status", 10)
     request = (db.query(PasswordResetRequest).filter(PasswordResetRequest.id == request_id)
                .with_for_update().first())
-    if request is None or not secrets.compare_digest(request.receipt_hash, _digest(receipt)):
+    if request is None or not secrets.compare_digest(request.receipt_hash, _digest(payload.receipt)):
         raise HTTPException(status_code=404, detail="Recovery request not found.")
     now = datetime.now(timezone.utc)
     if request.status in {"PENDING", "APPROVED"} and _aware(request.expires_at) <= now:
