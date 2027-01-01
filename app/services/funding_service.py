@@ -80,7 +80,6 @@ def fund_user_account(
         asset=asset,
         amount=amount,
         reference=transaction_reference,
+        request_hash=fingerprint,
     )
-    transaction.request_hash = fingerprint
-    db.flush()
     return transaction
