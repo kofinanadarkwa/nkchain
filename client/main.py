@@ -18,6 +18,7 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.prompt import Prompt, Confirm, IntPrompt
 from rich.table import Table
+from rich.text import Text
 
 from client.api_client import NKChainClient, APIError
 from client.session import (get_token, save_token, clear_token, save_recovery_receipt,
@@ -39,7 +40,7 @@ def _show(value, title="NKChain"):
             key: value.get(key)
             for key in ("id", "reference", "status", "created_at", "reversal_of_id")
         }
-        console.print(Panel.fit(str(summary), title="Transaction", border_style="cyan"))
+        console.print(Panel.fit(Text(str(summary)), title="Transaction", border_style="cyan"))
         table = Table(title="Ledger postings", show_lines=True)
         table.add_column("Entry ID", justify="right")
         table.add_column("Account", justify="right")
@@ -50,16 +51,16 @@ def _show(value, title="NKChain"):
         for entry in value["entries"]:
             account_id = entry.get("account_id")
             table.add_row(
-                str(entry["entry_id"]),
-                str(account_id) if account_id is not None else "System",
-                str(entry["account_type"]),
-                str(entry["asset"]),
-                str(entry["debit"]),
-                str(entry["credit"]),
+                Text(str(entry["entry_id"])),
+                Text(str(account_id) if account_id is not None else "System"),
+                Text(str(entry["account_type"])),
+                Text(str(entry["asset"])),
+                Text(str(entry["debit"])),
+                Text(str(entry["credit"])),
             )
         console.print(table)
         return
-    console.print(Panel.fit(str(value), title=title, border_style="cyan"))
+    console.print(Panel.fit(Text(str(value)), title=title, border_style="cyan"))
 
 
 # Validates a user's selection against the displayed options and optionally renders the menu. It centralizes navigation input so invalid choices cannot dispatch arbitrary actions.
@@ -156,7 +157,7 @@ def _guest_then_dashboard():
                 try:
                     _check_recovery_request(api, request_id, receipt)
                 except (APIError, RuntimeError, ValueError) as exc:
-                    console.print(f"[red]{exc}[/red]")
+                    console.print(Text(str(exc), style="red"))
                 continue
             if choice == "4":
                 username = Prompt.ask("Username").strip()
@@ -173,7 +174,7 @@ def _guest_then_dashboard():
                         console.print("[green]Recovery request submitted. Its private receipt is saved in the OS credential manager; administrators cannot see it.[/green]")
                     except RuntimeError:
                         console.print("[yellow]Recovery request submitted, but the OS credential store is unavailable. Keep this private receipt safe:[/yellow]")
-                        console.print(receipt)
+                        console.print(Text(receipt))
                     console.print(f"Request ID: {request_id}")
                     if Confirm.ask("Check the administrator's decision now?", default=True):
                         _check_recovery_request(api, request_id, receipt)
@@ -222,8 +223,8 @@ def _dashboard():
         while True:
             if render_menu:
                 console.print(Panel(
-                    f"Welcome, {user['username']} | "
-                    f"{'VERIFIED' if user['is_verified'] else 'PENDING VERIFICATION'}",
+                    Text(f"Welcome, {user['username']} | "
+                         f"{'VERIFIED' if user['is_verified'] else 'PENDING VERIFICATION'}"),
                     title="NKChain Financial Operations",
                 ))
             if not user["is_verified"]:
@@ -280,7 +281,7 @@ def _dashboard():
             render_menu = False
             if choice == "0":
                 try: api.logout()
-                except (APIError, RuntimeError, ValueError) as exc: console.print(f"[yellow]Revocation warning: {exc}[/yellow]")
+                except (APIError, RuntimeError, ValueError) as exc: console.print(Text(f"Revocation warning: {exc}", style="yellow"))
                 clear_token()
                 return False
             if choice.upper() == "P":
