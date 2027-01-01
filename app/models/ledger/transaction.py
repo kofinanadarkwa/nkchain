@@ -22,7 +22,7 @@ from app.database.connection import Base
 
 # Defines the allowed lifecycle labels for a ledger transaction. Restricting the vocabulary keeps transaction state consistent across services, APIs and database constraints.
 class TransactionStatus(StrEnum):
-    """Lifecycle states for a financial event."""
+    """Final classification of a financial event, not a mutable lifecycle."""
 
     PENDING = "PENDING"
     COMPLETED = "COMPLETED"
