@@ -20,3 +20,8 @@ This folder contains operational and technical documentation for the current rep
 - ../File and Folder structure/ — text notes associated with architecture diagrams.
 
 Older JPEGs in Diagram images/ are retained as historical references. The editable diagrams in architecture.md describe the current interactive-only architecture.
+
+
+## Authentication additions
+
+The authentication and recovery implementation is documented in the manual, architecture and demo runbook. Migration 20270101_0005 adds hashed recovery credentials, login-lockout state and password-reset requests; migration 20270101_0006 adds persistent IP rate-limit buckets. The new app/models/password_reset.py and app/models/rate_limit.py files own those persistence models. tests/test_password_recovery.py covers phrase verification, approval, one-time token delivery, request limits and login lockout.
