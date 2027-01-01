@@ -1,6 +1,7 @@
 """Regression tests for trusted operator credential and admin provisioning scripts."""
 
 import pytest
+from datetime import datetime, timezone
 
 from app.core.security import hash_identifier, hash_password
 from app.models import User
@@ -19,6 +20,7 @@ def _seed_throttle_rows(db, username):
             username_hash=username_hash,
             failure_count=4,
             locked_until=None,
+            updated_at=datetime.now(timezone.utc),
         )
         for action, ip in (
             ("login", "203.0.113.10"),
