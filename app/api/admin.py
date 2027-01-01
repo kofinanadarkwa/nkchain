@@ -2,7 +2,7 @@
 # Purpose: Verified-administrator funding, recovery approval and audit endpoints.
 # Why this file matters: privileged actions are server-authorized and auditable; admins receive recovery metadata only, never recovery secrets.
 """Verified-administrator operational endpoints."""
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from pydantic import BaseModel
 from app.schemas.base import StrictRequestModel
@@ -20,6 +20,7 @@ from app.schemas.transfer import TransferResponse
 from app.services.funding_service import fund_user_account
 
 router = APIRouter(prefix="/admin", tags=["Administration"], dependencies=[Depends(user_rate_limit("admin", 30))])
+RECOVERY_APPROVAL_LIFETIME_MINUTES = 15
 
 class RecoveryDecision(StrictRequestModel):
     approved: bool
@@ -86,6 +87,9 @@ def decide_password_reset(payload: RecoveryDecision, request_id: int = Path(gt=0
             db.commit()
         raise HTTPException(status_code=409, detail="Request is no longer pending or has expired")
     request.status = "APPROVED" if payload.approved else "REJECTED"
+    if payload.approved:
+        # Approval has a short independent lifetime from the original request.
+        request.expires_at = now + timedelta(minutes=RECOVERY_APPROVAL_LIFETIME_MINUTES)
     request.decided_at = now
     request.decided_by_user_id = admin.id
     db.add(AuditLog(actor_user_id=admin.id,
