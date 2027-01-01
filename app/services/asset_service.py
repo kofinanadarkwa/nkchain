@@ -72,7 +72,14 @@ def get_active_asset(db: Session, symbol: str) -> Asset:
 
 # Changes an asset's activation flag and flushes the update without committing. The API can combine the state change with its audit event in one transaction.
 def set_asset_active(db: Session, symbol: str, is_active: bool) -> Asset:
-    asset = get_asset_by_symbol(db, symbol)
+    # Serialize registry changes with posting paths that hold a row lock while
+    # validating active state and writing their ledger entries.
+    normalized_symbol = symbol.strip().upper()
+    asset = db.scalar(
+        select(Asset).where(Asset.symbol == normalized_symbol).with_for_update()
+    )
+    if asset is None:
+        raise ValueError(f"Asset '{normalized_symbol}' is not registered.")
     asset.is_active = is_active
     db.flush()
     return asset
