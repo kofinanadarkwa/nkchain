@@ -85,11 +85,17 @@ arguments: the supported client is interactive-only.
 
 At the **Welcome to NKChain** menu:
 
-1. Select **Create profile**.
-2. Register `demo_alice` with a strong demo password.
-3. Repeat **Create profile** for `demo_bob`.
-4. Select **Sign in** and log in using the administrator credentials created
-   in step 2.
+1. Select **Create profile** and register `demo_alice` with a strong demo
+   password and a private recovery phrase.
+2. Return to the welcome menu and repeat **Create profile** for `demo_bob`.
+3. To authenticate an existing user, select **Existing account → Sign in**.
+4. Select **Existing account → Sign in** and log in using the administrator
+   credentials created in step 2 of the runbook.
+
+Password recovery and reset-request status are grouped under
+**Existing account**, because these actions are intended for people who
+already have an NKChain profile. They remain available without an active
+session so a locked-out user can recover access.
 
 Registration is intentionally separate from verification. A new customer
 cannot perform financial operations until an administrator verifies them.
@@ -444,7 +450,7 @@ the protection in an isolated database.
 Use a disposable database and test users only. Do not use real passwords or recovery phrases in screenshots, terminal recordings or interview demonstrations.
 
 1. Register a customer and create a long, unique recovery phrase (at least 20 characters). Explain that PostgreSQL stores only its password-hash representation.
-2. Sign out and choose Recover password from the guest menu.
+2. Sign out, open **Existing account** from the welcome menu, and choose **Recover password**.
 3. Submit the username and correct phrase. Show the request ID and explain that the private receipt is returned only to the requester.
 4. Sign in as a verified administrator in a separate terminal. Open Password recovery requests. Show that the administrator sees the request ID, username, status and timestamps—but no recovery phrase, receipt, password or reset token.
 5. Approve the request. Return to the requester terminal and poll the status. The system delivers the latest one-time reset token to that requester only; polling again rotates it if the previous response was lost.
