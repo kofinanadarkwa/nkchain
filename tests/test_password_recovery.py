@@ -233,7 +233,7 @@ def test_unverified_customer_cannot_review_password_recovery_requests(client, db
     response = client.get("/admin/password-reset-requests", headers=auth_headers(customer))
     assert response.status_code == 403
 
-def test_five_failed_recovery_phrase_checks_trigger_phrase_lockout(client, db):
+def test_five_failed_recovery_phrase_checks_do_not_globally_lock_user(client, db):
     user = User(username="phrase_lockout_user", reset_phrase_hash=hash_password(PHRASE))
     db.add(user); db.commit(); db.refresh(user)
     for _ in range(5):
@@ -242,11 +242,14 @@ def test_five_failed_recovery_phrase_checks_trigger_phrase_lockout(client, db):
         })
         assert response.status_code == 202
     db.refresh(user)
-    assert user.recovery_phrase_locked_until is not None
+    assert user.recovery_phrase_locked_until is None
+    assert user.recovery_phrase_failures == 0
+    # Public response remains generic even while this source tuple is throttled.
     blocked = client.post("/auth/recovery-requests", json={
         "username":user.username, "reset_phrase":PHRASE
     })
-    assert blocked.status_code == 429
+    assert blocked.status_code == 202
+    assert blocked.json()["detail"] == "If the supplied recovery details are valid, a request can be submitted."
 
 
 def _open_recovery_request(db, user, suffix, status="PENDING"):
