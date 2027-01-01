@@ -236,7 +236,7 @@ See [architecture.md](architecture.md) for the current system and interactive-fl
 
 ## 12. Database setup and migrations
 
-Configure DATABASE_URL and TEST_DATABASE_URL separately. Run Alembic migrations explicitly:
+Configure DATABASE_URL and TEST_DATABASE_URL separately. The application SQLAlchemy engine reads `DB_POOL_SIZE` (default 10), `DB_MAX_OVERFLOW` (10), `DB_POOL_TIMEOUT` (10 seconds) and `DB_POOL_RECYCLE_SECONDS` (1800 seconds). Values must be integers; pool size and timeout must be positive, overflow must be non-negative, and recycle must be positive or `-1` to disable recycling. Invalid values stop application startup with a setting-specific error. These limits apply per application process, not across the whole deployment. Estimate maximum application connections as `worker_count × (pool_size + max_overflow)` and leave capacity for Alembic, operator scripts, monitoring and other clients. Tune the values to the PostgreSQL connection budget rather than copying defaults blindly. Run Alembic migrations explicitly:
 
     alembic upgrade head
 
