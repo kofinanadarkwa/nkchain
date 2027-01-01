@@ -59,7 +59,7 @@ def _seed_balanced_transaction(connection):
     user_id = connection.execute(
         text("""
             INSERT INTO users (username, created_at)
-            VALUES ('ledger-guard-probe-' || md5(random()::text), now())
+            VALUES ('lg-probe-' || md5(random()::text), now())
             RETURNING id
         """)
     ).scalar_one()
