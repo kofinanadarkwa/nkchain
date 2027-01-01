@@ -114,7 +114,8 @@ The suite covers backend behavior, security and permissions, ledger and transfer
 - docs/demo-runbook.md — UI-first end-to-end demonstration, including administrator system funding, concurrency tests and PostgreSQL verification.
 - docs/interview-walkthrough.md — architecture, financial invariants, security, PostgreSQL decisions, concurrency controls, trade-offs and a timed engineering presentation.
 - docs/README.md — documentation index.
-- docs/database-migration-runbook.md — backup, rehearsal, upgrade, validation and recovery.\n- docs/security-hardening.md — request-boundary controls, rate limits, CLI output safety, monitoring and deployment hardening.
+- docs/database-migration-runbook.md — backup, rehearsal, upgrade, validation and recovery.
+- docs/security-hardening.md — request-boundary controls, rate limits, CLI output safety, monitoring and deployment hardening.
 - docs/database-setup.txt — PostgreSQL configuration reminder.
 - NKChain Directory and File Reference.txt — file responsibilities and rationale.
 - NKChain_Directory_Structure.txt — current tracked layout.
