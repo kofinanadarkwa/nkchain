@@ -241,7 +241,7 @@ Configure DATABASE_URL and TEST_DATABASE_URL separately. Run Alembic migrations 
     alembic upgrade head
 
 Current migration chain:
-- 20261227_0001_schema_compat_and_integrity: creates missing schema objects, adds compatibility fields and installs the append-only ledger trigger.
+- 20261227_0001_schema_compat_and_integrity: explicitly defines the five foundational tables (users, accounts, assets, ledger_transactions and ledger_entries) using migration-owned DDL; adds missing compatibility fields to supported legacy schemas and installs the append-only ledger trigger. It does not import ORM models or create tables from live application metadata.
 - 20261227_0002_admin_audit_and_sessions: adds audit-log and revoked-token structures and indexes.
 - 20261227_0003_legacy_admin_role_compat: maps legacy administrator flags to the role model without silently granting verification or credentials.
 - 20261228_0004_user_token_version: adds per-user session invalidation state.
