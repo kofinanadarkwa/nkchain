@@ -95,7 +95,7 @@ def test_guest_home_menu_is_rendered_once(monkeypatch):
     assert "Balances are derived from double-entry ledger postings" in rendered
 
 
-# Verifies password recovery is grouped under the existing-account path, not presented as new-user onboarding.
+# Verifies password recovery is grouped under the Account recovery path, not presented as new-user onboarding.
 def test_guest_menu_groups_recovery_under_existing_account(monkeypatch):
     """Recovery actions appear only after the visitor selects Account recovery."""
     from io import StringIO
@@ -126,7 +126,7 @@ def test_guest_menu_groups_recovery_under_existing_account(monkeypatch):
     assert rendered.index("Welcome to NKChain") < rendered.index("Account recovery")
 
 
-# Verifies Sign in is a direct welcome-menu action rather than an item inside the Existing account recovery submenu.
+# Verifies Sign in is a direct welcome-menu action rather than an item inside the Account recovery submenu.
 def test_guest_sign_in_is_direct_welcome_action(monkeypatch):
     """Selecting Sign in authenticates without opening the recovery submenu."""
     from io import StringIO
@@ -341,7 +341,7 @@ def test_verified_dashboard_home_menu_is_rendered_once(monkeypatch, role, is_adm
     output = StringIO()
     monkeypatch.setattr(cli, "console", Console(file=output, width=110))
     # Asset registry, profile/security, then sign out.
-    choices = iter(["1", "P", "0", "0"])
+    choices = iter(["4", "P", "0", "0"])
     monkeypatch.setattr(cli.Prompt, "ask", lambda *args, **kwargs: next(choices))
     monkeypatch.setattr(cli, "clear_token", lambda: None)
 
@@ -397,8 +397,9 @@ def test_verified_dashboard_home_menu_is_rendered_once(monkeypatch, role, is_adm
     assert cli._dashboard() is False
 
     rendered = output.getvalue()
-    assert rendered.count("NKChain Administrator Dashboard") == 1
+    assert rendered.count("NKChain Administrator Dashboard" if is_admin else "NKChain Customer Dashboard") == 1
     assert rendered.count("Available operations") == 1
+    assert rendered.index("Accounts") < rendered.index("Transfers") < rendered.index("Balances") < rendered.index("Asset registry")
     if is_admin:
         assert "Asset administration" in rendered
         assert "User administration" in rendered
