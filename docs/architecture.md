@@ -431,10 +431,10 @@ operation and why it is attributable.
 
 ```mermaid
 flowchart TD
-    START([Run nkchain]) --> HEALTH["Check API health"]
+    OPERATOR["Trusted deployment operator"] --> BOOTSTRAP["python -m scripts.provision_admin"]\n    BOOTSTRAP --> ADMIN_DB["Create / elevate verified ADMIN in configured database"]\n    START([Run nkchain]) --> HEALTH["Check API health"]
     HEALTH --> SESSION{"Token available<br/>in OS credential manager?"}
     SESSION -->|No| GUEST["Welcome menu"]
-    GUEST --> REGISTER["Create account"]
+    GUEST --> REGISTER_MENU["Create account submenu"]\n    REGISTER_MENU -->|Create a normal user account| REGISTER["Register unverified customer"]\n    REGISTER_MENU -->|Back| GUEST
     GUEST --> LOGIN["Sign in"]
     GUEST --> RECOVERY["Account recovery"]
     RECOVERY --> RECOVER["Submit password recovery request"]
@@ -463,7 +463,7 @@ flowchart TD
     LOGOUT --> EXIT
 ```
 
-The interactive Rich dashboard is the only supported CLI interface. The
+The first administrator is provisioned out-of-band by a trusted deployment operator using `python -m scripts.provision_admin`; public self-registration is customer-only and cannot assign ADMIN. The interactive Rich dashboard is the only supported CLI interface. The
 former direct-command/headless interface is not part of the current design.
 
 ## Related implementation references
