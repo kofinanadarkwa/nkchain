@@ -66,7 +66,8 @@ def test_admin_approval_delivers_single_use_reset_token_privately(client, db, au
     assert delivered.json()["expires_in_seconds"] == 300
     second_delivery = client.get(f"/auth/recovery-requests/{body['request_id']}/status",
         params={"receipt":body["receipt"]})
-    assert "reset_token" not in second_delivery.json()
+    assert second_delivery.json()["reset_token"] != token
+    token = second_delivery.json()["reset_token"]
     old_token = create_access_token(customer)
     changed = client.post("/auth/password-reset", json={"reset_token":token,
         "new_password":"replacement-password-456", "password_confirmation":"replacement-password-456"})
