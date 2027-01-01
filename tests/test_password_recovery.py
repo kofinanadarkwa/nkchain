@@ -39,6 +39,46 @@ def test_registration_persists_only_hashed_recovery_phrase(client, db):
     assert user.reset_phrase_hash
     assert user.reset_phrase_hash != PHRASE
 
+def test_recovery_phrase_minimum_is_ten_characters_for_registration_and_updates(client, db, auth_headers):
+    short_phrase = "123456789"
+    valid_phrase = "1234567890"
+
+    rejected = client.post("/auth/register", json={
+        "username": "short_phrase_signup",
+        "password": "correct-password-123",
+        "reset_phrase": short_phrase,
+        "reset_phrase_confirmation": short_phrase,
+    })
+    assert rejected.status_code == 422
+
+    accepted = client.post("/auth/register", json={
+        "username": "ten_char_phrase_signup",
+        "password": "correct-password-123",
+        "reset_phrase": valid_phrase,
+        "reset_phrase_confirmation": valid_phrase,
+    })
+    assert accepted.status_code == 201
+
+    user = db.query(User).filter_by(username="ten_char_phrase_signup").one()
+    app.dependency_overrides.pop(get_current_user, None)
+    headers = auth_headers(user)
+
+    rejected_update = client.put("/auth/recovery-phrase", headers=headers, json={
+        "current_password": "correct-password-123",
+        "reset_phrase": short_phrase,
+        "reset_phrase_confirmation": short_phrase,
+    })
+    assert rejected_update.status_code == 422
+
+    # Re-authenticate because successful recovery-phrase updates invalidate the current token.
+    headers = auth_headers(user)
+    accepted_update = client.put("/auth/recovery-phrase", headers=headers, json={
+        "current_password": "correct-password-123",
+        "reset_phrase": valid_phrase,
+        "reset_phrase_confirmation": valid_phrase,
+    })
+    assert accepted_update.status_code == 200
+
 def test_admin_approval_delivers_single_use_reset_token_privately(client, db, auth_headers):
     admin = User(username="recovery_admin", role="ADMIN", is_verified=True,
                  password_hash=hash_password("admin-password-123"))
