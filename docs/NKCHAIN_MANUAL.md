@@ -193,7 +193,7 @@ NKChain exposes one Rich interactive dashboard. Start it from the repository roo
 
     python -m client.main
 
-After checking API health, the welcome menu presents **Create account**, **Sign in**, **Account recovery**, **About NKChain** and **Exit**. The **Account recovery** submenu contains **Submit password recovery request**, **Check recovery request status** and **Back to welcome menu**. Both recovery actions remain accessible without an authenticated session. The requester must retain the private recovery receipt to check status later. After sign-in, the dashboard loads the current profile and permissions from the API.
+After checking API health, the welcome menu presents **Create account**, **Sign in**, **Account recovery**, **About NKChain** and **Exit**. Selecting **Create account** opens a separate submenu with only **Create a normal user account** and **Back to welcome menu**. Public self-registration always calls the customer registration flow; it does not accept a role choice and cannot create an administrator. The **Account recovery** submenu contains **Submit password recovery request**, **Check recovery request status** and **Back to welcome menu**. Both recovery actions remain accessible without an authenticated session. The requester must retain the private recovery receipt to check status later. After sign-in, the dashboard loads the current profile and permissions from the API.
 
 **Unverified customer menu — Account pending verification**
 
