@@ -12,6 +12,7 @@ to verify that the API, application services and ledger work
 together correctly.
 """
 
+from datetime import datetime, timedelta, timezone
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 from threading import Barrier
@@ -631,3 +632,19 @@ def test_admin_reversal_is_audited_once_with_actor_and_both_transaction_ids(clie
         "reversal_transaction_id": reversal_id,
         "reference": "audited-reversal-reference",
     }
+
+# Verifies a locked recipient can still receive a normal customer transfer; lockout is strictly an authentication control.
+def test_locked_recipient_can_receive_transfer(client, db):
+    sender_account, receiver_account = prepare_transfer_accounts(
+        db=db, alice_username="locked_recipient_sender", bob_username="locked_recipient_target"
+    )
+    receiver = db.query(User).filter(User.id == receiver_account.user_id).one()
+    receiver.locked_until = datetime.now(timezone.utc) + timedelta(minutes=30)
+    fund_account(db=db, account_id=sender_account.id, asset="USDT",
+                 amount=Decimal("25"), reference="locked-recipient-funding")
+    db.commit()
+    response = client.post("/transfers/", json={
+        "sender_account_id": sender_account.id, "receiver_account_id": receiver_account.id,
+        "asset": "USDT", "amount": "10.00", "reference": "transfer-to-locked-recipient"
+    })
+    assert response.status_code == 200
