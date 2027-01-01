@@ -88,7 +88,7 @@ def test_api_create_user(client, db):
 
 
 # Verifies username uniqueness is enforced and duplicate registration returns HTTP 409.
-def test_api_create_user_rejects_duplicate_username(client):
+def test_api_create_user_rejects_duplicate_username(client, db):
     """
     Verifies that duplicate usernames are rejected
     with HTTP 409 Conflict.
