@@ -596,6 +596,10 @@ def main():
             _guest_then_dashboard()
     except KeyboardInterrupt:
         console.print("\n[yellow]Session interrupted.[/yellow]")
+    except (APIError, RuntimeError, ValueError) as exc:
+        # Keep failures from the API boundary and OS credential manager inside
+        # the interactive application instead of exposing a Python traceback.
+        console.print(Text(f"NKChain could not complete that action: {exc}", style="red"))
 
 
 if __name__ == "__main__":
