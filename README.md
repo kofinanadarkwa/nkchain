@@ -27,6 +27,8 @@ The FastAPI backend is authoritative for identity, authorization, account owners
 
 The client never imports backend services or connects directly to PostgreSQL. API routers own HTTP concerns and commit/rollback boundaries. Services own reusable business rules and flush changes without committing. This keeps a transaction header, its postings and any associated audit event atomic.
 
+Administrator identity is separate from ledger ownership: a verified administrator may initiate the controlled funding workflow, but does not own or log into the reserved `EXTERNAL_FUNDING` SYSTEM account. The API authorizes the human actor; the ledger service resolves the system account internally as the counter-account; the audit event records the administrator separately from the ledger postings.
+
 ## Financial and security invariants
 
 - Balance = SUM(debits) - SUM(credits), independently per account and asset.
