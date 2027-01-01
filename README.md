@@ -144,4 +144,4 @@ A login lockout prevents authentication; it does not freeze the customer's ledge
 
 Administrators no longer have a password-provisioning API or CLI action. The local deployment-operator scripts remain out-of-band break-glass tools and must be restricted to trusted server operators. The reset phrase and one-time reset token are never displayed in the administrator workflow.
 
-Apply the new migrations with alembic upgrade head. The recovery request receipt is shown only to the requester and should be kept private. If it is lost after the one-time token has been delivered, a new request must be submitted after the cooldown.
+Apply the new migrations with alembic upgrade head. The recovery request receipt is shown only to the requester and should be kept private. If the token response is lost, poll again with the same private receipt to rotate and retrieve a fresh token. If the receipt itself is lost, a new request must be submitted after the cooldown.
