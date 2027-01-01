@@ -65,6 +65,8 @@ This document records properties that must remain true as NKChain evolves. These
 
 ## 4. Identity, authentication and authorization
 
+26. **The initial administrator is the first human identity on a fresh deployment.** A trusted deployment operator provisions a verified ADMIN after schema migration and before customer registration is enabled. Both public registration endpoints enforce the bootstrap gate in the backend; the CLI is not the security boundary.
+
 26. **Passwords are never stored in plaintext.** Persist password hashes generated and verified through the configured password-hashing library.
 
 27. **JWTs identify sessions; they do not independently grant authority.** Each authenticated request resolves the subject to the current database user. Current role and verification state govern authorization.
