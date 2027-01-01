@@ -61,9 +61,9 @@ SQLAlchemy models describe persisted entities. PostgreSQL constraints provide a 
 
 ## 4. Identity, sessions and permissions
 
-Registration creates an unverified customer identity. A verified administrator can list users, change verification state and provision passwords. Public registration does not grant administrator privileges.
+Registration creates an unverified customer identity and requires a confirmed recovery phrase of at least 20 characters. A verified administrator can list users, change verification state, and approve or reject phrase-verified password-recovery requests. Administrators cannot provision customer passwords through the application. Public registration does not grant administrator privileges.
 
-Passwords are stored as pwdlib password hashes; plaintext credentials are not persisted. Authentication returns a short-lived signed bearer token. The token includes a subject, role snapshot, unique token identifier (jti), issue/expiry times and the user's token version.
+Passwords and recovery phrases are stored only as pwdlib password hashes; plaintext credentials are not persisted. Authentication returns a short-lived signed bearer token. The token includes a subject, role snapshot, unique token identifier (jti), issue/expiry times and the user's token version. Four consecutive incorrect login passwords trigger a 30-minute lock on new login attempts.
 
 For each authenticated request:
 1. The token signature and expiry are checked.
@@ -76,11 +76,11 @@ A role claim embedded in a JWT is not sufficient by itself to authorize a reques
 
 ### Token invalidation
 
-Password provisioning increments users.token_version. Tokens issued with the previous version become invalid on their next authenticated request. Logout inserts the token jti into revoked_tokens, so the session is rejected before natural expiry.
+A completed password reset increments users.token_version, invalidating tokens issued with the previous version on their next authenticated request and clearing login lockout state. Updating a recovery phrase also increments token_version. Logout inserts the token jti into revoked_tokens, so the session is rejected before natural expiry.
 
 ### Permission groups
 
-The permissions endpoint returns the capabilities for the current principal. Unverified accounts receive profile access only. Verified customers receive account, transfer, balance, asset-read and transaction-read capabilities. Verified administrators additionally receive asset mutation, user administration, system funding, audit-read and reversal capabilities.
+The permissions endpoint returns the capabilities for the current principal. Unverified accounts receive profile access only. Verified customers receive account, transfer, balance, asset-read and transaction-read capabilities. Verified administrators additionally receive asset mutation, user verification, password-recovery review, system funding, audit-read and reversal capabilities.
 
 Route dependencies are the final authority; a client-side permission list is never an access-control substitute.
 
@@ -148,7 +148,7 @@ A unique constraint on reversal_of_id permits at most one reversal per original 
 
 Administrative actions are recorded in audit_logs, separate from financial ledger entries. Audit rows identify actor, action, target and structured details. This separation matters: an audit event explains who changed platform state, while ledger entries explain financial movement.
 
-Audited workflows include asset registration/activation/deactivation, user verification changes, password provisioning and transaction reversal. Audit-log retrieval is restricted to verified administrators and uses a bounded result limit.
+Audited workflows include asset registration/activation/deactivation, user verification changes, recovery-phrase changes, password-recovery decisions, completed password resets, login lockouts and transaction reversals. Audit-log retrieval is restricted to verified administrators and uses a bounded result limit.
 
 ## 10. HTTP API overview
 
@@ -230,7 +230,7 @@ The test connection module checks the expected test database name and compares i
 
 ## 14. Operator utilities
 
-- python -m scripts.provision_admin: interactively create or elevate a verified administrator using trusted local database access. It hashes the password and increments token_version.
+- python -m scripts.provision_admin: break-glass local operator tooling to create or elevate a verified administrator using trusted database access. It is not an application API or administrator CLI capability; restrict execution to trusted server operators. It hashes the password and increments token_version.
 - python -m scripts.set_user_password: trusted server-operator-only break-glass credential maintenance. It is not exposed in the administrator UI or API and must not be used for normal customer recovery; normal recovery uses the phrase-verified approval workflow. It increments token_version.
 - The interactive System funding menu is the supported administrator entry point for the internal funding workflow. The root-level funding smoke helper remains a development-only low-level service test.
 
