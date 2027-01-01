@@ -76,13 +76,18 @@ def upgrade():
             f"ledger records were changed (sample rows: {invalid_precision})."
         )
 
-    status_constraint_exists = bind.execute(sa.text("""
-        SELECT 1
+    status_constraint = bind.execute(sa.text("""
+        SELECT convalidated
         FROM pg_constraint
         WHERE conrelid = 'ledger_transactions'::regclass
           AND conname = 'check_transaction_status'
     """)).scalar_one_or_none()
-    if not status_constraint_exists:
+    if status_constraint is False:
+        raise RuntimeError(
+            "Cannot continue: check_transaction_status exists but is NOT VALID; "
+            "validate and reconcile it before upgrading."
+        )
+    if status_constraint is None:
         op.create_check_constraint(
             "check_transaction_status",
             "ledger_transactions",
@@ -194,7 +199,6 @@ def upgrade():
         "ledger_entries",
         ["transaction_id"],
         unique=False,
-        if_not_exists=True,
     )
 
 
@@ -253,6 +257,6 @@ def downgrade():
         END;
         $$ LANGUAGE plpgsql;
     """)
-    # The constraint may have predated this revision. Only remove it if this
-    # migration added it; inspect the migration state rather than assuming.
-    # Existing schemas in supported deployments already carry this constraint.
+    # Intentionally retain check_transaction_status. It may have existed before
+    # this revision on some deployments, and retaining it is safer than removing
+    # a financial-data constraint during downgrade.
