@@ -8,6 +8,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel, Field, field_validator
 from app.schemas.base import StrictRequestModel
+from app.core.transaction_reference import normalize_transaction_reference
 
 
 # Defines the exact caller-controlled fields for one customer funding instruction. The API supplies administrator identity from authentication rather than accepting it in this payload.
@@ -27,7 +28,4 @@ class FundingCreate(StrictRequestModel):
     @field_validator("reference")
     @classmethod
     def normalize_reference(cls, value: str) -> str:
-        value = value.strip()
-        if not value or any(ord(char) < 32 or ord(char) == 127 for char in value):
-            raise ValueError("Funding reference must be non-empty and contain no control characters")
-        return value
+        return normalize_transaction_reference(value, "Funding")
