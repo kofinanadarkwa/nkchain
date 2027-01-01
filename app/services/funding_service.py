@@ -16,6 +16,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.models.ledger.transaction import LedgerTransaction
+from app.core.transaction_reference import normalize_transaction_reference
 from app.services.ledger_service import fund_account
 
 
@@ -44,11 +45,7 @@ def fund_user_account(
     reference: str,
 ) -> LedgerTransaction:
     """Post one administrator-requested funding event per stable reference."""
-    transaction_reference = reference.strip()
-    if not transaction_reference:
-        raise ValueError("Funding reference cannot be empty")
-    if len(transaction_reference) > 100:
-        raise ValueError("Funding reference cannot exceed 100 characters")
+    transaction_reference = normalize_transaction_reference(reference, "Funding")
 
     fingerprint = _funding_fingerprint(account_id, asset, amount)
     lock_key = int.from_bytes(
