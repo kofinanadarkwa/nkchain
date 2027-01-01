@@ -33,7 +33,7 @@ def get_asset(symbol: str = Path(min_length=1, max_length=20), db: Session = Dep
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
-@router.post("/", response_model=AssetResponse, status_code=status.HTTP_201_CREATED, dependencies=[Depends(user_rate_limit("asset_admin", 20))])
+@router.post("/", response_model=AssetResponse, status_code=status.HTTP_201_CREATED, dependencies=[Depends(user_rate_limit("asset_admin", 10))])
 # Registers an asset and writes its audit event in the same database transaction. The shared commit ensures a registry change cannot succeed without its operational record.
 def create_asset(payload: AssetCreate, db: Session = Depends(get_db),
                  admin: User = Depends(require_verified_admin)):
