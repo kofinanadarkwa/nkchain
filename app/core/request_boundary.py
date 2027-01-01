@@ -11,7 +11,30 @@ from app.database.connection import SessionLocal
 from starlette.requests import Request
 from fastapi import HTTPException
 
+class SecurityJSONFormatter(logging.Formatter):
+    """Emit safe, machine-readable security events for log aggregation."""
+    _FIELDS = ("reason", "path", "method", "status_code", "client_key")
+
+    def format(self, record: logging.LogRecord) -> str:
+        event = {
+            "timestamp": self.formatTime(record, "%Y-%m-%dT%H:%M:%S"),
+            "level": record.levelname,
+            "event": record.getMessage(),
+        }
+        for field in self._FIELDS:
+            value = getattr(record, field, None)
+            if value is not None:
+                event[field] = value
+        return json.dumps(event, separators=(",", ":"))
+
+
 logger = logging.getLogger("nkchain.security")
+if not logger.handlers:
+    handler = logging.StreamHandler()
+    handler.setFormatter(SecurityJSONFormatter())
+    logger.addHandler(handler)
+    logger.setLevel(logging.INFO)
+    logger.propagate = False
 
 
 class RequestBoundaryMiddleware:
