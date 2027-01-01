@@ -26,6 +26,8 @@ This document describes the HTTP and CLI protections added by the security-harde
 - API-derived values displayed by Rich are rendered as literal text rather than interpreted as Rich markup.
 - Password and recovery phrase prompts remain hidden.
 - Session tokens and recovery receipts use the operating-system credential manager. Do not enable request-body or authorization-header logging.
+- Failed login, recovery-phrase and recovery-phrase-change checks are throttled by action, normalized username and source IP with increasing delays; they do not set a global user lockout. Unknown usernames receive dummy password-hash verification and generic responses.
+
 - The API client uses a bounded request timeout; users should retain a transfer reference and check the original reference after a timeout rather than submitting a new payment instruction.
 
 ## Security monitoring
