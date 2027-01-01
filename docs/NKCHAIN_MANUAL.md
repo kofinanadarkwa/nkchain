@@ -150,7 +150,7 @@ A unique constraint on reversal_of_id permits at most one reversal per original 
 
 ## 9. Administrative audit trail
 
-Administrative actions are recorded in audit_logs, separate from financial ledger entries. Audit rows identify actor, action, target and structured details. This separation matters: an audit event explains who changed platform state, while ledger entries explain financial movement.
+Administrative actions are recorded in audit_logs, separate from financial ledger entries. Audit rows identify the actor (a human user or a trusted local operator source), action, target and structured details. Out-of-band operator actions that occur before an administrator exists use `actor_user_id = NULL` and `actor_source = TRUSTED_LOCAL_OPERATOR`; they are not attributed to the affected account. This separation matters: an audit event explains who or what execution context changed platform state, while ledger entries explain financial movement.
 
 Audited workflows include asset registration/activation/deactivation, user verification changes, recovery-phrase changes, password-recovery decisions, completed password resets, login lockouts and transaction reversals. Audit-log retrieval is restricted to verified administrators and uses a bounded result limit.
 
@@ -269,11 +269,11 @@ The test connection module checks the expected test database name and compares i
 
 ## 14. Operator utilities
 
-- python -m scripts.provision_admin: break-glass local operator tooling to create or elevate a verified administrator using trusted database access. It is not an application API or administrator CLI capability; restrict execution to trusted server operators. It hashes the password and increments token_version.
-- python -m scripts.set_user_password: trusted server-operator-only break-glass credential maintenance. It is not exposed in the administrator UI or API and must not be used for normal customer recovery; normal recovery uses the phrase-verified approval workflow. It increments token_version.
+- python -m scripts.provision_admin: break-glass local operator tooling to create or elevate a verified administrator using trusted database access. It is not an application API or administrator CLI capability; restrict execution to trusted server operators. It hashes the password, clears the affected username's authentication throttles and legacy lockout counters, increments token_version and writes an audit event. Creating the initial admin requires no existing-account confirmation; changing an existing account requires typing `yes` after the script explains the password replacement and privilege elevation.
+- python -m scripts.set_user_password: trusted server-operator-only break-glass credential maintenance. It is not exposed in the administrator UI or API and must not be used for normal customer recovery; normal recovery uses the phrase-verified approval workflow. It clears all throttle buckets and legacy lockout counters for the target username, increments token_version and writes an audit event.
 - The interactive System funding menu is the supported administrator entry point for the internal funding workflow. The root-level funding smoke helper remains a development-only low-level service test.
 
-These are privileged operator actions. Run them only in the intended environment with protected database and signing-secret configuration.
+These are privileged operator actions. Run them only in the intended environment with protected database and signing-secret configuration. Their audit records use `actor_source = TRUSTED_LOCAL_OPERATOR` and a null user actor because the scripts execute outside an authenticated application session.
 
 ## 15. Operational safety
 
