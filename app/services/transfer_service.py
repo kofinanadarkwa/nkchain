@@ -20,6 +20,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.models.ledger.transaction import LedgerTransaction
+from app.core.transaction_reference import normalize_transaction_reference
 from app.services.ledger_service import create_transfer
 
 
@@ -61,13 +62,9 @@ def transfer_funds(
     public API requests should require one because a generated key cannot
     be reused after a client loses the response.
     """
-    transaction_reference = (
-        reference.strip() if reference is not None else f"transfer-{uuid4()}"
+    transaction_reference = normalize_transaction_reference(
+        reference if reference is not None else f"transfer-{uuid4()}", "Transaction"
     )
-    if not transaction_reference:
-        raise ValueError("Transaction reference cannot be empty")
-    if len(transaction_reference) > 100:
-        raise ValueError("Transaction reference cannot exceed 100 characters")
 
     fingerprint = _request_fingerprint(
         sender_account_id, receiver_account_id, asset, amount
