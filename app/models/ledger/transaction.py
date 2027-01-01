@@ -1,14 +1,15 @@
 # NKCHAIN FILE SUMMARY
-# Purpose: Financial transaction header and lifecycle model.
+# Purpose: Financial transaction header and immutable final status classification.
 # Why this file matters: a unique reference, request fingerprint and reversal link provide durable operation identity, retry safety and correction lineage.
 # Keep this module within its layer; cross-layer policy belongs at the owning boundary.
 
 """
 This module defines NKChain's LedgerTransaction model.
 
-A ledger transaction represents one financial event. Its entries hold
-the accounting movements; the transaction groups them under a stable
-reference so retries and audits can identify the same operation.
+A ledger transaction represents one financial event. Its status is an
+immutable final classification: COMPLETED means posted, while PENDING and
+FAILED are unposted records. Its entries hold the accounting movements; the
+transaction groups them under a stable reference for retries and audits.
 """
 
 from datetime import datetime, timezone
