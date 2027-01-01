@@ -71,12 +71,13 @@ Configure .env with:
 - JWT_SECRET_KEY: stable random signing secret of at least 32 characters.
 - NKCHAIN_API_URL: optional CLI API base URL; defaults to http://127.0.0.1:8000.
 - NKCHAIN_TIMEOUT: optional HTTP timeout; defaults to 10 seconds.
+- DB_POOL_SIZE, DB_MAX_OVERFLOW, DB_POOL_TIMEOUT and DB_POOL_RECYCLE_SECONDS: validated SQLAlchemy application-pool controls; defaults are 10, 10, 10 seconds and 1800 seconds respectively.
 
 Generate a secret with:
 
     python -c "import secrets; print(secrets.token_urlsafe(48))"
 
-Keep .env private. Keep the JWT secret stable across restarts; rotating it invalidates active sessions.
+Keep .env private. Keep the JWT secret stable across restarts; rotating it invalidates active sessions. Pool settings apply independently to each API worker process. Budget connections using `worker_count × (DB_POOL_SIZE + DB_MAX_OVERFLOW)`, plus migrations, tests and other database clients. Set `DB_POOL_RECYCLE_SECONDS=-1` to disable age-based recycling.
 
 ## Database setup and startup
 
