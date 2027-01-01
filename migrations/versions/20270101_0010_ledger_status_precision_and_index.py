@@ -23,7 +23,8 @@ def upgrade():
     invalid_statuses = bind.execute(sa.text("""
         SELECT id, status
         FROM ledger_transactions
-        WHERE status NOT IN ('PENDING', 'COMPLETED', 'FAILED')
+        WHERE status IS NULL
+           OR status NOT IN ('PENDING', 'COMPLETED', 'FAILED')
         ORDER BY id LIMIT 20
     """)).all()
     if invalid_statuses:
@@ -77,22 +78,40 @@ def upgrade():
         )
 
     status_constraint = bind.execute(sa.text("""
-        SELECT convalidated
+        SELECT convalidated, pg_get_constraintdef(oid)
         FROM pg_constraint
         WHERE conrelid = 'ledger_transactions'::regclass
           AND conname = 'check_transaction_status'
     """)).scalar_one_or_none()
-    if status_constraint is False:
+    if status_constraint is not None and not status_constraint[0]:
         raise RuntimeError(
             "Cannot continue: check_transaction_status exists but is NOT VALID; "
             "validate and reconcile it before upgrading."
         )
+    if status_constraint is not None:
+        definition = status_constraint[1].upper()
+        if (
+            "STATUS" not in definition
+            or any(value not in definition for value in ("PENDING", "COMPLETED", "FAILED"))
+            or " OR " in definition
+        ):
+            raise RuntimeError(
+                "Cannot continue: existing check_transaction_status does not enforce "
+                "exactly the supported PENDING, COMPLETED and FAILED status vocabulary."
+            )
     if status_constraint is None:
         op.create_check_constraint(
             "check_transaction_status",
             "ledger_transactions",
             "status IN ('PENDING', 'COMPLETED', 'FAILED')",
         )
+
+    # Legacy schemas may have a nullable status column. The preflight above
+    # guarantees there are no NULL values before enforcing the ORM's NOT NULL rule.
+    op.alter_column(
+        "ledger_transactions", "status",
+        existing_type=sa.String(length=20), nullable=False,
+    )
 
     op.execute("""
         CREATE OR REPLACE FUNCTION nkchain_assert_transaction_balanced()
