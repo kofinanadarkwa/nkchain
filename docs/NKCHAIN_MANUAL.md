@@ -166,7 +166,7 @@ The OpenAPI document is available at /docs when the backend is running.
 | GET /auth/me, GET /auth/permissions | Current identity and permissions | Authenticated |
 | POST /auth/logout | Revoke current bearer token | Authenticated |
 | POST /auth/recovery-requests | Submit a phrase-verified password-recovery request | Public, rate-limited |
-| GET /auth/recovery-requests/{request_id}/status | Check recovery status and retrieve the latest reset token using the receipt query parameter | Private receipt, rate-limited |
+| POST /auth/recovery-requests/{request_id}/status | Check recovery status and retrieve the latest reset token using the receipt in the JSON request body | Private receipt, rate-limited |
 | PUT /auth/recovery-phrase | Enroll or replace recovery phrase after current-password confirmation | Authenticated user, rate-limited |
 | POST /auth/password-reset | Consume the latest five-minute, single-use reset token | Public, rate-limited |
 | GET /users/ | List users | Verified admin |
@@ -315,7 +315,7 @@ Every new user must supply a password of at least 12 characters, a recovery phra
 
 From the guest welcome menu, open **Account recovery → Submit password recovery request** and enter the username and recovery phrase. The backend verifies the phrase before creating a request. A successful request returns a request ID and a private receipt. Keep the receipt secret; it proves control of the recovery request.
 
-The user may poll the request while the administrator reviews it. The administrator sees only request metadata and can approve or reject it. The administrator cannot see the phrase, receipt, old password, new password or reset token.
+The user may poll the request while the administrator reviews it by sending `POST /auth/recovery-requests/{request_id}/status` with `{"receipt":"..."}` in the JSON request body. The receipt is deliberately not accepted in a URL query string, where URLs may be retained in browser history, proxy logs or monitoring systems. The administrator sees only request metadata and can approve or reject it. The administrator cannot see the phrase, receipt, old password, new password or reset token.
 
 Pending requests expire 24 hours after submission. An administrator's approval remains valid for 15 minutes from the decision; after that, the request expires and cannot issue another reset token. During that window, the user polls using the receipt. Each poll rotates the random, single-use reset token, invalidating any previously delivered token; only the latest token is valid. It expires five minutes after delivery. The CLI stores the receipt in the OS credential manager where available, so the user can resume polling later. Enter and confirm the new password immediately. A successful password change consumes its own request and cancels all other pending or approved requests for that user. Changing the recovery phrase also cancels all open recovery requests. These rules apply to trusted operator password-provisioning scripts as well. Successful reset invalidates all existing sessions and clears login lockout state.
 
