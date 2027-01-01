@@ -312,7 +312,7 @@ flowchart TD
 
 **Authentication and authorization semantics**
 
-- Registration requires a password of at least 12 characters and a confirmed recovery phrase of at least 20 characters. Passwords and recovery phrases are stored as slow password hashes; plaintext secrets are not persisted.
+- Registration requires a password of at least 12 characters and a confirmed recovery phrase of at least 10 characters. Passwords and recovery phrases are stored as slow password hashes; plaintext secrets are not persisted.
 - Login is limited to 10 attempts per client IP per fixed 15-minute window. Four consecutive incorrect passwords trigger a 30-minute login lock. A successful login clears the failure counter; an expired lock is cleared on the next login attempt.
 - Unknown usernames and incorrect recovery phrases receive the same generic recovery response. Five incorrect phrase checks trigger a 30-minute phrase-verification cooldown.
 - A recovery request is created only after phrase verification. Each user may submit one request every 30 minutes and no more than three in a rolling 24-hour period. Requests expire after 24 hours. Recovery submissions are limited to five per client IP per fixed 15-minute window.
