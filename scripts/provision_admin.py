@@ -18,22 +18,62 @@ from sqlalchemy.orm import Session
 from app.core.security import hash_password
 from app.database.connection import SessionLocal
 from app.models.user import User
+from app.models.audit import AuditLog
+from app.services.auth_throttle import clear_user_failures
 from app.services.password_recovery_service import cancel_open_recovery_requests
 
 
 # Creates or elevates the selected user to a verified administrator, hashes the supplied password and increments token_version so existing sessions become invalid. This trusted local path avoids exposing privilege elevation through public registration.
-def provision_admin(db: Session, username: str, password: str) -> User:
-    """Create or elevate an administrator and invalidate every prior session."""
+def provision_admin(
+    db: Session,
+    username: str,
+    password: str,
+    *,
+    confirm_existing: bool = False,
+) -> User:
+    """Create the initial admin or explicitly confirmedly elevate an existing user."""
     user = db.query(User).filter(User.username == username).with_for_update().first()
-    if user is None:
+    created = user is None
+    if created:
         user = User(username=username)
         db.add(user)
+        db.flush()
+    elif not confirm_existing:
+        raise ValueError(
+            "Explicit confirmation is required before changing an existing account."
+        )
+
+    previous_role = user.role
+    previous_is_verified = user.is_verified
     cancel_open_recovery_requests(db, user.id)
+    clear_user_failures(db, user.username)
+    # Retain compatibility with legacy per-user counters while clearing the
+    # current username/action/IP buckets above.
+    user.failed_login_attempts = 0
+    user.locked_until = None
+    user.recovery_phrase_failures = 0
+    user.recovery_phrase_locked_until = None
     user.password_hash = hash_password(password)
     user.role = "ADMIN"
     user.is_verified = True
     # Privilege elevation and credential replacement must stale every prior JWT.
     user.token_version = (user.token_version or 0) + 1
+    db.add(AuditLog(
+        actor_user_id=None,
+        actor_source="TRUSTED_LOCAL_OPERATOR",
+        action="ADMIN_ACCOUNT_PROVISIONED",
+        target_type="USER",
+        target_id=str(user.id),
+        details={
+            "created": created,
+            "previous_role": previous_role,
+            "previous_is_verified": previous_is_verified,
+            "new_role": "ADMIN",
+            "new_is_verified": True,
+            "sessions_invalidated": True,
+            "open_recovery_requests_cancelled": True,
+        },
+    ))
     return user
 
 
@@ -51,7 +91,20 @@ def main() -> None:
 
     db: Session = SessionLocal()
     try:
-        provision_admin(db, username, password)
+        existing = db.query(User).filter(User.username == username).first()
+        confirm_existing = False
+        if existing is not None:
+            confirmation = input(
+                f"Account '{username}' already exists. This will replace its password, "
+                "promote it to ADMIN and mark it verified. Type 'yes' to continue: "
+            )
+            if confirmation.strip().casefold() != "yes":
+                raise SystemExit("Administrator provisioning cancelled.")
+            confirm_existing = True
+
+        provision_admin(
+            db, username, password, confirm_existing=confirm_existing
+        )
         db.commit()
         print(f"Verified administrator provisioned: {username}")
     except Exception:
