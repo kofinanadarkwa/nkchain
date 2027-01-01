@@ -9,6 +9,7 @@ from app.core.rate_limit import enforce_ip_rate_limit
 from app.core.security import hash_identifier
 from app.database.connection import SessionLocal
 from starlette.requests import Request
+from starlette.concurrency import run_in_threadpool
 from fastapi import HTTPException
 
 class SecurityJSONFormatter(logging.Formatter):
@@ -104,15 +105,14 @@ class RequestBoundaryMiddleware:
             first_segment = scope["path"].split("/", 2)[1] or "root"
             action = f"api:{method.lower()}:{first_segment}"
             session_factory = getattr(scope.get("app").state, "session_factory", SessionLocal)
-            db = session_factory()
             try:
-                enforce_ip_rate_limit(db, request, action, self.ip_limit)
+                await run_in_threadpool(
+                    self._check_ip_limit, session_factory, scope, action, self.ip_limit
+                )
             except HTTPException as exc:
                 logger.warning("security.rate_limit", extra={"path": scope.get("path"), "status_code": exc.status_code})
                 await self._reject(send, exc.status_code, str(exc.detail), exc.headers)
                 return
-            finally:
-                db.close()
 
         async def replay_receive() -> Message:
             return await replay()
@@ -129,6 +129,15 @@ class RequestBoundaryMiddleware:
             await send(message)
 
         await self.app(scope, replay_receive, observed_send)
+
+    @staticmethod
+    def _check_ip_limit(session_factory, scope: Scope, action: str, limit: int) -> None:
+        """Run synchronous SQLAlchemy work off the event loop in its own session."""
+        db = session_factory()
+        try:
+            enforce_ip_rate_limit(db, Request(scope), action, limit)
+        finally:
+            db.close()
 
     @staticmethod
     async def _reject(send: Send, status_code: int, detail: str, headers: dict | None = None) -> None:
