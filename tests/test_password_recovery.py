@@ -389,3 +389,87 @@ def test_operator_credential_scripts_cancel_open_recovery_requests(db):
     db.refresh(password_request)
     assert provision_request.status == "CANCELLED"
     assert password_request.status == "CANCELLED"
+
+
+def test_login_failures_are_scoped_to_username_and_source_ip_not_global_user_lock(client, db):
+    from fastapi.testclient import TestClient
+
+    user = User(username="ip_scoped_login", password_hash=hash_password("correct-password-123"))
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+
+    first_ip = TestClient(app, client=("203.0.113.10", 41000))
+    second_ip = TestClient(app, client=("203.0.113.11", 41000))
+    try:
+        for _ in range(4):
+            response = first_ip.post("/auth/login", json={
+                "username": user.username, "password": "incorrect-password-123"
+            })
+            assert response.status_code in (401, 429)
+            assert response.json()["detail"] == "Invalid username or password"
+        db.refresh(user)
+        assert user.locked_until is None
+        assert user.failed_login_attempts == 0
+
+        # A different source IP must not inherit the attacker's throttle state.
+        legitimate = second_ip.post("/auth/login", json={
+            "username": user.username, "password": "correct-password-123"
+        })
+        assert legitimate.status_code == 200
+    finally:
+        first_ip.close()
+        second_ip.close()
+
+
+def test_recovery_phrase_failures_do_not_globally_lock_the_user(client, db):
+    user = User(username="ip_scoped_phrase", password_hash=hash_password("correct-password-123"),
+                reset_phrase_hash=hash_password(PHRASE))
+    db.add(user)
+    db.commit()
+    for _ in range(5):
+        response = client.post("/auth/recovery-requests", json={
+            "username": user.username, "reset_phrase": "incorrect recovery phrase"
+        })
+        assert response.status_code == 202
+        assert response.json()["detail"] == (
+            "If the supplied recovery details are valid, a request can be submitted."
+        )
+    db.refresh(user)
+    assert user.recovery_phrase_locked_until is None
+    assert user.recovery_phrase_failures == 0
+
+
+def test_recovery_unknown_user_and_wrong_phrase_have_identical_public_response(client, db):
+    user = User(username="generic_recovery_response",
+                reset_phrase_hash=hash_password(PHRASE))
+    db.add(user)
+    db.commit()
+    unknown = client.post("/auth/recovery-requests", json={
+        "username": "no_such_recovery_user", "reset_phrase": "incorrect recovery phrase"
+    })
+    known_wrong = client.post("/auth/recovery-requests", json={
+        "username": user.username, "reset_phrase": "incorrect recovery phrase"
+    })
+    assert unknown.status_code == known_wrong.status_code == 202
+    assert unknown.json() == known_wrong.json()
+
+
+def test_recovery_phrase_change_bad_password_does_not_set_global_user_lockout(client, db, auth_headers):
+    user = User(username="phrase_change_ip_scope", is_verified=True,
+                password_hash=hash_password("correct-password-123"))
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    app.dependency_overrides.pop(get_current_user, None)
+    headers = auth_headers(user)
+    for _ in range(4):
+        response = client.put("/auth/recovery-phrase", headers=headers, json={
+            "current_password": "incorrect-password-123",
+            "reset_phrase": PHRASE,
+            "reset_phrase_confirmation": PHRASE,
+        })
+        assert response.status_code == 401
+    db.refresh(user)
+    assert user.locked_until is None
+    assert user.failed_login_attempts == 0
