@@ -123,7 +123,7 @@ def test_guest_menu_groups_recovery_under_existing_account(monkeypatch):
     assert "Submit password recovery request" in rendered
     assert "Check recovery request status" in rendered
     assert rendered.index("Sign in") < rendered.index("Account recovery")
-    assert rendered.index("Welcome to NKChain") < rendered.index("Existing account")
+    assert rendered.index("Welcome to NKChain") < rendered.index("Account recovery")
 
 
 # Verifies Sign in is a direct welcome-menu action rather than an item inside the Existing account recovery submenu.
@@ -196,8 +196,9 @@ def test_guest_recovery_status_routes_to_status_handler(monkeypatch):
 
     output = StringIO()
     monkeypatch.setattr(cli, "console", Console(file=output, width=110))
-    choices = iter(["3", "2", "17", "0"])
+    choices = iter(["3", "2", "0"])
     monkeypatch.setattr(cli.Prompt, "ask", lambda *args, **kwargs: next(choices))
+    monkeypatch.setattr(cli.IntPrompt, "ask", lambda *args, **kwargs: 17)
     monkeypatch.setattr(cli, "get_recovery_receipt", lambda request_id: "private-receipt")
     checked = []
     monkeypatch.setattr(
@@ -396,7 +397,7 @@ def test_verified_dashboard_home_menu_is_rendered_once(monkeypatch, role, is_adm
     assert cli._dashboard() is False
 
     rendered = output.getvalue()
-    assert rendered.count("NKChain Financial Operations") == 1
+    assert rendered.count("NKChain Administrator Dashboard") == 1
     assert rendered.count("Available operations") == 1
     if is_admin:
         assert "Asset administration" in rendered
