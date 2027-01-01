@@ -86,6 +86,10 @@ def _submit_financial_operation(api, user_id: int, operation_type: str, payload:
                 payload["account_id"], payload["asset"], payload["amount"],
                 payload["reference"],
             )
+        elif operation_type == "reversal":
+            result = api.reverse_transaction(
+                payload["transaction_id"], payload["reference"]
+            )
         else:
             raise ValueError("Unsupported financial operation.")
     except OutcomeUnknownError as exc:
@@ -540,11 +544,29 @@ def _dashboard():
                             "reference": reference,
                         })
                 elif selected == "Transaction reversals":
+                    pending_reversal = get_pending_financial_operation(user["id"], "reversal")
+                    if pending_reversal:
+                        _show(pending_reversal, "Reversal awaiting outcome confirmation")
+                        action = _menu("Unresolved reversal", [
+                            ("1", "Retry the exact same reversal"),
+                            ("2", "Check the original reversal reference"),
+                            ("0", "Back"),
+                        ])
+                        if action == "1":
+                            _submit_financial_operation(
+                                api, user["id"], "reversal", pending_reversal, resuming=True
+                            )
+                        elif action == "2":
+                            existing = api.get_transfer(pending_reversal["reference"])
+                            clear_pending_financial_operation(user["id"], "reversal")
+                            _show(existing, "Confirmed reversal")
+                        continue
                     txid = IntPrompt.ask("Original transaction ID")
                     ref = Prompt.ask("Unique reversal reference", default="reversal-" + str(uuid4()))
-                    _show({"transaction_id": txid, "reference": ref}, "Reversal review")
+                    payload = {"transaction_id": txid, "reference": ref}
+                    _show(payload, "Reversal review")
                     if Confirm.ask("Post compensating reversal?", default=False):
-                        _show(api.reverse_transaction(txid, ref))
+                        _submit_financial_operation(api, user["id"], "reversal", payload)
                 elif selected == "User administration":
                     action = _menu(
                         "User administration",
