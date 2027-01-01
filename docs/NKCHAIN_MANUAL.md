@@ -231,7 +231,7 @@ The test connection module checks the expected test database name and compares i
 ## 14. Operator utilities
 
 - python -m scripts.provision_admin: interactively create or elevate a verified administrator using trusted local database access. It hashes the password and increments token_version.
-- python -m scripts.set_user_password: set credentials for an existing user without changing role or verification. It also increments token_version.
+- python -m scripts.set_user_password: trusted server-operator-only break-glass credential maintenance. It is not exposed in the administrator UI or API and must not be used for normal customer recovery; normal recovery uses the phrase-verified approval workflow. It increments token_version.
 - The interactive System funding menu is the supported administrator entry point for the internal funding workflow. The root-level funding smoke helper remains a development-only low-level service test.
 
 These are privileged operator actions. Run them only in the intended environment with protected database and signing-secret configuration.
