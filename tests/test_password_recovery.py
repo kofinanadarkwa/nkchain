@@ -247,3 +247,145 @@ def test_five_failed_recovery_phrase_checks_trigger_phrase_lockout(client, db):
         "username":user.username, "reset_phrase":PHRASE
     })
     assert blocked.status_code == 429
+
+
+def _open_recovery_request(db, user, suffix, status="PENDING"):
+    request = PasswordResetRequest(
+        user_id=user.id,
+        receipt_hash=hashlib.sha256(suffix.encode()).hexdigest(),
+        status=status,
+        created_at=datetime.now(timezone.utc),
+        expires_at=datetime.now(timezone.utc) + timedelta(hours=24),
+        reset_token_hash=hashlib.sha256((suffix + "-token").encode()).hexdigest()
+            if status == "APPROVED" else None,
+        reset_token_expires_at=datetime.now(timezone.utc) + timedelta(minutes=5)
+            if status == "APPROVED" else None,
+    )
+    db.add(request)
+    db.flush()
+    return request
+
+
+def test_approved_recovery_request_expires_and_cannot_mint_another_token(client, db, auth_headers):
+    admin = User(username="approval_expiry_admin", role="ADMIN", is_verified=True,
+                 password_hash=hash_password("admin-password-123"))
+    customer = User(username="approval_expiry_customer",
+                    password_hash=hash_password("old-password-123"),
+                    reset_phrase_hash=hash_password(PHRASE), is_verified=True)
+    db.add_all([admin, customer])
+    db.commit()
+    db.refresh(admin)
+    db.refresh(customer)
+
+    submitted = client.post("/auth/recovery-requests", json={
+        "username": customer.username, "reset_phrase": PHRASE
+    }).json()
+    app.dependency_overrides.pop(get_current_user, None)
+    approved = client.post(
+        f"/admin/password-reset-requests/{submitted['request_id']}/decision",
+        json={"approved": True}, headers=auth_headers(admin),
+    )
+    assert approved.status_code == 200
+
+    request = db.query(PasswordResetRequest).filter_by(id=submitted["request_id"]).one()
+    assert request.expires_at <= request.decided_at + timedelta(minutes=15)
+
+    request.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+    db.commit()
+    status_response = client.get(
+        f"/auth/recovery-requests/{request.id}/status",
+        params={"receipt": submitted["receipt"]},
+    )
+    assert status_response.status_code == 200
+    assert status_response.json()["status"] == "EXPIRED"
+    assert "reset_token" not in status_response.json()
+
+
+def test_recovery_phrase_change_cancels_all_open_recovery_requests(client, db, auth_headers):
+    user = User(username="phrase_change_cancels", is_verified=True,
+                password_hash=hash_password("current-password-123"),
+                reset_phrase_hash=hash_password(PHRASE))
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    pending = _open_recovery_request(db, user, "phrase-pending")
+    approved = _open_recovery_request(db, user, "phrase-approved", status="APPROVED")
+    db.commit()
+    app.dependency_overrides.pop(get_current_user, None)
+
+    response = client.put("/auth/recovery-phrase", headers=auth_headers(user), json={
+        "current_password": "current-password-123",
+        "reset_phrase": "a-new-private-recovery-phrase",
+        "reset_phrase_confirmation": "a-new-private-recovery-phrase",
+    })
+    assert response.status_code == 200
+    db.refresh(pending)
+    db.refresh(approved)
+    assert pending.status == "CANCELLED"
+    assert approved.status == "CANCELLED"
+    assert approved.reset_token_hash is None
+    assert approved.reset_token_expires_at is None
+
+
+def test_password_reset_cancels_other_open_recovery_requests(client, db):
+    user = User(username="password_change_cancels",
+                password_hash=hash_password("old-password-123"),
+                reset_phrase_hash=hash_password(PHRASE))
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    raw_token = "t" * 48
+    current = PasswordResetRequest(
+        user_id=user.id, receipt_hash=hashlib.sha256(b"current-receipt").hexdigest(),
+        status="APPROVED", created_at=datetime.now(timezone.utc),
+        expires_at=datetime.now(timezone.utc) + timedelta(minutes=15),
+        reset_token_hash=hashlib.sha256(raw_token.encode()).hexdigest(),
+        reset_token_expires_at=datetime.now(timezone.utc) + timedelta(minutes=5),
+    )
+    pending = _open_recovery_request(db, user, "password-pending")
+    other_approved = _open_recovery_request(db, user, "password-approved", status="APPROVED")
+    db.add(current)
+    db.commit()
+
+    response = client.post("/auth/password-reset", json={
+        "reset_token": raw_token,
+        "new_password": "replacement-password-456",
+        "password_confirmation": "replacement-password-456",
+    })
+    assert response.status_code == 200
+    db.refresh(current)
+    db.refresh(pending)
+    db.refresh(other_approved)
+    assert current.consumed_at is not None
+    assert pending.status == "CANCELLED"
+    assert other_approved.status == "CANCELLED"
+    assert other_approved.reset_token_hash is None
+
+
+def test_operator_credential_scripts_cancel_open_recovery_requests(db):
+    from scripts.provision_admin import provision_admin
+    from scripts.set_user_password import set_user_password
+
+    provision_target = User(username="script_provision_cancels",
+                            password_hash=hash_password("old-password-123"),
+                            reset_phrase_hash=hash_password(PHRASE))
+    password_target = User(username="script_password_cancels",
+                           password_hash=hash_password("old-password-123"),
+                           reset_phrase_hash=hash_password(PHRASE))
+    db.add_all([provision_target, password_target])
+    db.commit()
+    db.refresh(provision_target)
+    db.refresh(password_target)
+
+    provision_request = _open_recovery_request(db, provision_target, "script-provision")
+    password_request = _open_recovery_request(db, password_target, "script-password")
+    db.commit()
+
+    provision_admin(db, provision_target.username, "new-admin-password-123")
+    set_user_password(db, password_target.username, "new-customer-password-123")
+    db.flush()
+
+    db.refresh(provision_request)
+    db.refresh(password_request)
+    assert provision_request.status == "CANCELLED"
+    assert password_request.status == "CANCELLED"
