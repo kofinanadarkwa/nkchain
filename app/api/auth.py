@@ -36,8 +36,8 @@ RECOVERY_IP_LIMIT = 5
 class Registration(StrictRequestModel):
     username: str = Field(min_length=3, max_length=50, pattern=r"^[A-Za-z0-9_.-]+$")
     password: str = Field(min_length=12, max_length=128)
-    reset_phrase: str = Field(min_length=20, max_length=256)
-    reset_phrase_confirmation: str = Field(min_length=20, max_length=256)
+    reset_phrase: str = Field(min_length=10, max_length=256)
+    reset_phrase_confirmation: str = Field(min_length=10, max_length=256)
     @model_validator(mode="after")
     def phrases_match(self):
         if self.reset_phrase != self.reset_phrase_confirmation:
@@ -54,8 +54,8 @@ class RecoveryRequestCreate(StrictRequestModel):
 
 class RecoveryPhraseUpdate(StrictRequestModel):
     current_password: str = Field(min_length=12, max_length=128)
-    reset_phrase: str = Field(min_length=20, max_length=256)
-    reset_phrase_confirmation: str = Field(min_length=20, max_length=256)
+    reset_phrase: str = Field(min_length=10, max_length=256)
+    reset_phrase_confirmation: str = Field(min_length=10, max_length=256)
     @model_validator(mode="after")
     def phrases_match(self):
         if self.reset_phrase != self.reset_phrase_confirmation:
