@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from app.core.security import require_verified_admin
+from app.core.rate_limit import user_rate_limit
 from app.database.connection import get_db
 from app.models.audit import AuditLog
 from app.models.user import User
@@ -17,7 +18,7 @@ from app.schemas.funding import FundingCreate
 from app.schemas.transfer import TransferResponse
 from app.services.funding_service import fund_user_account
 
-router = APIRouter(prefix="/admin", tags=["Administration"])
+router = APIRouter(prefix="/admin", tags=["Administration"], dependencies=[Depends(user_rate_limit("admin", 30))])
 
 class RecoveryDecision(BaseModel):
     approved: bool
