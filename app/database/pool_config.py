@@ -34,7 +34,7 @@ def _read_integer(environ: Mapping[str, str], name: str, default: int) -> int:
 def get_database_pool_settings(
     environ: Mapping[str, str] | None = None,
 ) -> dict[str, int]:
-    """Return validated SQLAlchemy QueuePool settings.
+    """Return validated SQLAlchemy pool and PostgreSQL timeout settings.
 
     A recycle value of -1 explicitly disables age-based connection recycling,
     matching SQLAlchemy's documented pool_recycle behavior.
