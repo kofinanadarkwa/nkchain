@@ -12,6 +12,8 @@ from keyring.errors import PasswordDeleteError
 _SERVICE = "nkchain-cli"
 _USERNAME = "current-session"
 _RECOVERY_USERNAME = "recovery-requests"
+_PENDING_OPERATION_PREFIX = "pending-financial-operation"
+_PENDING_OPERATION_TYPES = {"transfer", "funding"}
 
 
 # Reads the current CLI bearer token from the operating-system credential manager. Returning None when the store is unavailable allows the CLI to fall back to the guest flow instead of reading plaintext token files.
@@ -78,3 +80,55 @@ def clear_recovery_receipt(request_id: int) -> None:
     except Exception:
         # Receipt cleanup is best-effort after the server has already consumed it.
         pass
+
+
+
+def _pending_operation_username(user_id: int, operation_type: str) -> str:
+    if not isinstance(user_id, int) or isinstance(user_id, bool) or user_id <= 0:
+        raise ValueError("A valid user ID is required for pending financial operations.")
+    if operation_type not in _PENDING_OPERATION_TYPES:
+        raise ValueError("Unsupported pending financial operation type.")
+    return f"{_PENDING_OPERATION_PREFIX}:{user_id}:{operation_type}"
+
+
+# Persists the exact financial request before it is sent so a lost response can be retried with the same idempotency reference, even after restarting the CLI.
+def save_pending_financial_operation(user_id: int, operation_type: str, payload: dict) -> None:
+    username = _pending_operation_username(user_id, operation_type)
+    if not isinstance(payload, dict) or not payload.get("reference"):
+        raise ValueError("A pending financial operation must include its original reference.")
+    try:
+        keyring.set_password(_SERVICE, username, json.dumps(payload, separators=(",", ":")))
+    except Exception as exc:
+        raise RuntimeError(
+            "The OS credential store is unavailable. NKChain will not submit a financial operation without safely retaining its retry reference."
+        ) from exc
+
+
+# Loads the unresolved request for one user and operation type; credential-store failures are surfaced rather than mistaken for no pending request.
+def get_pending_financial_operation(user_id: int, operation_type: str) -> dict | None:
+    username = _pending_operation_username(user_id, operation_type)
+    try:
+        raw = keyring.get_password(_SERVICE, username)
+        if raw is None:
+            return None
+        payload = json.loads(raw)
+        if not isinstance(payload, dict) or not payload.get("reference"):
+            raise ValueError("Stored pending operation is malformed.")
+        return payload
+    except Exception as exc:
+        raise RuntimeError(
+            "Could not safely read the pending financial operation from the OS credential store."
+        ) from exc
+
+
+# Removes the retry record only after the API has returned a definitive result or the user has confirmed the operation's outcome.
+def clear_pending_financial_operation(user_id: int, operation_type: str) -> None:
+    username = _pending_operation_username(user_id, operation_type)
+    try:
+        keyring.delete_password(_SERVICE, username)
+    except PasswordDeleteError:
+        pass
+    except Exception as exc:
+        raise RuntimeError(
+            "Could not clear the resolved pending financial operation from the OS credential store."
+        ) from exc
