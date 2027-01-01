@@ -24,14 +24,20 @@ def _require_test_database(url: str) -> None:
         )
 
 
-def _expect_database_rejection(engine, operation, label: str) -> None:
+def _expect_database_rejection(
+    engine, operation, label: str, expected_error: str | None = None
+) -> None:
     with engine.connect() as connection:
         transaction = connection.begin()
         try:
             operation(connection)
             connection.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
-        except DBAPIError:
+        except DBAPIError as exc:
             transaction.rollback()
+            if expected_error and expected_error not in str(exc.orig):
+                raise AssertionError(
+                    f"{label} failed for an unexpected reason: {exc.orig}"
+                ) from exc
             return
         transaction.rollback()
     raise AssertionError(f"PostgreSQL unexpectedly allowed {label}")
@@ -154,12 +160,12 @@ def verify_guards(engine) -> None:
         connection.execute(text("TRUNCATE TABLE ledger_entries"))
 
     for operation, label in (
-        (reject_transaction_update, "ledger_transactions UPDATE"),
-        (reject_transaction_delete, "ledger_transactions DELETE"),
-        (reject_entry_update, "ledger_entries UPDATE"),
-        (reject_entry_delete, "ledger_entries DELETE"),
-        (reject_transaction_truncate, "ledger_transactions TRUNCATE"),
-        (reject_entry_truncate, "ledger_entries TRUNCATE"),
+        (reject_transaction_update, "ledger_transactions UPDATE",\n         "ledger transaction headers are immutable"),
+        (reject_transaction_delete, "ledger_transactions DELETE",\n         "ledger transaction headers are immutable"),
+        (reject_entry_update, "ledger_entries UPDATE",\n         "ledger entries are append-only"),
+        (reject_entry_delete, "ledger_entries DELETE",\n         "ledger entries are append-only"),
+        (reject_transaction_truncate, "ledger_transactions TRUNCATE",\n         "ledger tables cannot be truncated"),
+        (reject_entry_truncate, "ledger_entries TRUNCATE",\n         "ledger tables cannot be truncated"),
     ):
         _expect_database_rejection(engine, operation, label)
 
@@ -211,6 +217,7 @@ def verify_guards(engine) -> None:
         engine,
         reject_cross_asset_netting,
         "a transaction whose assets only balance when netted together",
+        "not balanced independently for every asset",
     )
 
     def reject_completed_header_without_entries(connection):
@@ -223,6 +230,7 @@ def verify_guards(engine) -> None:
         engine,
         reject_completed_header_without_entries,
         "a completed transaction with no ledger entries",
+        "must contain ledger entries",
     )
 
     def accept_balanced_multi_asset_transaction(connection):
