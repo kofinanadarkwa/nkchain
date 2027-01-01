@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.orm import Session
+from sqlalchemy import delete
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from app.core.security import create_access_token, get_current_user, get_token_payload, hash_password, verify_password
@@ -88,6 +89,8 @@ def _enforce_ip_rate_limit(db: Session, request: Request, action: str, limit: in
     window_start = now.replace(minute=window_minute, second=0, microsecond=0)
     client_ip = request.client.host if request.client else "unknown-client"
     key_hash = _digest(f"{action}:{client_ip}")
+    # Keep only two days of coarse counters so the security table does not grow forever.
+    db.execute(delete(RateLimitBucket).where(RateLimitBucket.window_start < now - timedelta(days=2)))
     statement = pg_insert(RateLimitBucket).values(
         action=action, key_hash=key_hash, window_start=window_start, request_count=1
     ).on_conflict_do_update(
