@@ -474,3 +474,24 @@ former direct-command/headless interface is not part of the current design.
 - `client/main.py`, `client/api_client.py`, `client/session.py` — interactive
   terminal, HTTP adapter and local token storage.
 - `migrations/` — explicit Alembic schema history.
+
+## 9. Administrative authorization trade-off: maker-checker is future work
+
+The current implementation uses verified-administrator role authorization
+for internal funding. It does not implement a separate fine-grained
+`funding.initiate` permission or a maker-checker approval workflow. This was
+a deliberate scope decision: the initial design keeps authorization
+role-based while prioritizing the underlying ledger correctness, idempotency,
+concurrency protection and auditability.
+
+A production settlement platform should consider the concentration-of-
+authority risk created when one administrator can independently initiate a
+financial operation. A future extension would introduce fine-grained
+permissions and maker-checker approval, where one administrator initiates a
+funding request and a different administrator approves it before execution.
+
+That workflow must itself preserve transaction atomicity, prevent
+self-approval and guarantee that an approved funding request executes only
+once. It would need a persisted approval lifecycle and appropriate
+authorization, concurrency, idempotency and audit controls. These are future
+design requirements, not current NKChain capabilities.
