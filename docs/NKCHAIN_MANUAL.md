@@ -115,7 +115,7 @@ A transfer of 25 units produces two postings for the same asset:
 
 Total debit equals total credit. Balances and transaction equality are evaluated per asset; unlike assets must never be netted together.
 
-Database constraints ensure each entry has non-negative values and exactly one positive side. The ledger service validates transaction-level balance before the API commit boundary. A PostgreSQL append-only trigger rejects updates and deletes of ledger entries. This preserves historical evidence of what was posted.
+Database constraints ensure each entry has non-negative values and exactly one positive side. The ledger service validates transaction-level balance before the API commit boundary, and PostgreSQL independently enforces it with deferred constraint triggers at transaction commit. Each asset represented in a transaction must balance separately; a completed transaction cannot commit without entries. PostgreSQL also rejects updates or deletes of ledger entries, updates or deletes of transaction headers, and TRUNCATE on either ledger table. Request fingerprints are inserted with the transaction header rather than written in a later update. These controls apply even when a caller bypasses the API and service layer, subject to normal PostgreSQL ownership and superuser privileges.
 
 ### Administrator system funding
 
@@ -248,13 +248,13 @@ Current migration chain:
 - 20270101_0005_password_recovery_and_login_lockout: adds hashed recovery-phrase state, login and phrase-verification lockout fields, and password-recovery request/token storage.
 - 20270101_0006_ip_rate_limits: adds persistent PostgreSQL-backed fixed-window IP rate-limit buckets.
 - 20270101_0007_auth_attempt_throttling: adds persistent escalating authentication delays scoped by action, normalized username and source IP.
-- 20270101_0008_operator_audit_and_throttle_cleanup: adds username-scoped throttle digests for complete operator cleanup and supports audit events attributed to trusted local operators.
+- 20270101_0008_operator_audit_and_throttle_cleanup: adds username-scoped throttle digests for complete operator cleanup and supports audit events attributed to trusted local operators.\n- 20270101_0009_ledger_database_guards: protects transaction headers and both ledger tables from destructive mutation, and enforces completed-transaction completeness and per-asset balancing with deferred PostgreSQL constraint triggers.
 
 The initial revision supports a fresh schema and selected existing-schema alignment; it is not a guarantee that every historical database layout can be migrated automatically. Read the database migration runbook before upgrading an existing deployment.
 
 ### Legacy migration verification
 
-scripts/test_legacy_migration.py creates a representative legacy schema, seeds user/account/asset/transaction/entry records, runs Alembic and checks that IDs, references, financial values and append-only protection survive. It requires LEGACY_TEST_DATABASE_URL to point to a dedicated empty database whose name ends in nkchain_legacy_test. Never point it at a valuable database.
+scripts/test_legacy_migration.py creates a representative legacy schema, seeds user/account/asset/transaction/entry records, runs Alembic and checks that IDs, references and financial values survive. CI also runs scripts/verify_ledger_database_guards.py against both fresh and populated migrated databases to exercise transaction immutability, TRUNCATE rejection and deferred per-asset balancing. The legacy harness requires LEGACY_TEST_DATABASE_URL to point to a dedicated empty database whose name ends in nkchain_legacy_test. Never point it at a valuable database.
 
 ## 13. Local development and testing
 
