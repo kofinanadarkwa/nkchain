@@ -5,16 +5,16 @@
 import hashlib
 import secrets
 from datetime import datetime, timedelta, timezone
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session\nfrom sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from app.core.security import create_access_token, get_current_user, get_token_payload, hash_password, verify_password
 from app.database.connection import get_db
 from app.models.user import User
 from app.models.revoked_token import RevokedToken
 from app.models.password_reset import PasswordResetRequest
-from app.models.audit import AuditLog
+from app.models.audit import AuditLog\nfrom app.models.rate_limit import RateLimitBucket
 from app.services.user_service import create_user as create_user_service
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
@@ -25,7 +25,7 @@ RESET_DAILY_LIMIT = 3
 RESET_REQUEST_LIFETIME_HOURS = 24
 RESET_TOKEN_LIFETIME_MINUTES = 5
 RECOVERY_PHRASE_FAILURE_LIMIT = 5
-RECOVERY_PHRASE_LOCK_MINUTES = 30
+RECOVERY_PHRASE_LOCK_MINUTES = 30\nIP_WINDOW_MINUTES = 15\nLOGIN_IP_LIMIT = 10\nRECOVERY_IP_LIMIT = 5
 
 class Registration(BaseModel):
     username: str = Field(min_length=3, max_length=50, pattern=r"^[A-Za-z0-9_.-]+$")
@@ -74,6 +74,25 @@ def _digest(value: str) -> str:
 def _aware(value):
     # SQLite may return naive timestamps in tests; PostgreSQL stores aware values.
     return value.replace(tzinfo=timezone.utc) if value and value.tzinfo is None else value
+
+def _enforce_ip_rate_limit(db: Session, request: Request, action: str, limit: int):
+    # Fixed 15-minute UTC windows and an atomic PostgreSQL upsert make this
+    # counter consistent across multiple API workers. Raw IPs are never stored.
+    now = datetime.now(timezone.utc)
+    window_minute = (now.minute // IP_WINDOW_MINUTES) * IP_WINDOW_MINUTES
+    window_start = now.replace(minute=window_minute, second=0, microsecond=0)
+    client_ip = request.client.host if request.client else "unknown-client"
+    key_hash = _digest(f"{action}:{client_ip}")
+    statement = pg_insert(RateLimitBucket).values(
+        action=action, key_hash=key_hash, window_start=window_start, request_count=1
+    ).on_conflict_do_update(
+        index_elements=["action", "key_hash", "window_start"],
+        set_={"request_count": RateLimitBucket.request_count + 1},
+    ).returning(RateLimitBucket.request_count)
+    count = db.execute(statement).scalar_one()
+    db.commit()
+    if count > limit:
+        raise HTTPException(status_code=429, detail=f"Too many {action} attempts from this network. Try again after the 15-minute window.")
 
 def permissions_for(user: User) -> list[str]:
     permissions = ["profile:read"]
