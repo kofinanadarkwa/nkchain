@@ -169,3 +169,6 @@ Notes
 |-- tests/
 |   |-- test_password_recovery.py
 |   |-- test_transfers.py            (locked-recipient incoming transfer test)
+
+|-- app/core/
+|   |-- rate_limit.py               (shared PostgreSQL-backed IP throttling)
