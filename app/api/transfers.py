@@ -4,7 +4,7 @@
 # Keep this module within its layer; cross-layer policy belongs at the owning boundary.
 
 """Transfer endpoints with authenticated ownership and ledger-backed history."""
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.core.security import require_verified_user, require_verified_admin
@@ -78,7 +78,7 @@ def list_transactions(limit: int = Query(default=100, ge=1, le=500),
 
 @router.get("/{reference}")
 # Returns a transaction header and its ordered ledger postings only after participant authorization. It hides internal system-account IDs and serializes exact decimal values as strings to avoid precision loss.
-def get_transfer(reference: str, db: Session = Depends(get_db),
+def get_transfer(reference: str = Path(min_length=1, max_length=100), db: Session = Depends(get_db),
                  user: User = Depends(require_verified_user)):
     row = _visible_transaction(db, reference, user)
 
@@ -117,7 +117,7 @@ def get_transfer(reference: str, db: Session = Depends(get_db),
 
 @router.post("/{transaction_id}/reverse", response_model=TransferResponse)
 # Runs an administrator-authorized compensating reversal and records its audit event in the same commit. It checks for an existing matching audit record so retries do not duplicate the audit trail.
-def reverse_transfer_endpoint(transaction_id: int, payload: ReversalCreate,
+def reverse_transfer_endpoint(payload: ReversalCreate, transaction_id: int = Path(gt=0),
                               db: Session = Depends(get_db),
                               admin: User = Depends(require_verified_admin)):
     try:
