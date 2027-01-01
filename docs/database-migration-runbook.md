@@ -18,12 +18,14 @@ executing production commands.
 
 The migration chain currently includes:
 
-- 20261227_0001: additive schema alignment and ledger append-only trigger.
+- 20261227_0001: migration-owned DDL for the five foundational tables, additive compatibility fields for supported legacy schemas, and the ledger append-only trigger.
 - 20261227_0002: audit log and revoked-token tables.
 - 20261227_0003: compatibility mapping from legacy is_admin to role.
 - 20261228_0004: per-user token_version for session invalidation.
 - 20270101_0005: hashed recovery phrases, login/recovery lockout state and password-reset requests.
 - 20270101_0006: persistent PostgreSQL IP rate-limit buckets.
+- 20270101_0007: persistent escalating authentication throttles.
+- 20270101_0008: username-scoped throttle cleanup and trusted local operator audit attribution.
 
 Some downgrade functions intentionally retain security/audit data. Revision
 20261227_0001 removes the ledger append-only trigger on downgrade. A downgrade
