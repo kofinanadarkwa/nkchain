@@ -126,3 +126,25 @@ def test_operator_password_reset_invalidates_old_sessions(client, db):
     db.refresh(user)
     new_headers = {"Authorization": f"Bearer {create_access_token(user)}"}
     assert client.get("/auth/me", headers=new_headers).status_code == 200
+
+
+# Verifies neither public registration route can create the first human identity before operator bootstrap.
+def test_public_registration_requires_initial_verified_administrator(client, db):
+    """The trusted operator must provision the first administrator before customer signup."""
+    payload = {
+        "username": "bootstrap_gated_customer",
+        "password": "CorrectHorseBattery12!",
+        "reset_phrase": "a-private-recovery-phrase-with-words",
+        "reset_phrase_confirmation": "a-private-recovery-phrase-with-words",
+    }
+    assert client.post("/auth/register", json=payload).status_code == 403
+    assert client.post("/users/", json=payload).status_code == 403
+    assert db.query(User).count() == 0
+
+    from scripts.provision_admin import provision_admin
+    provision_admin(db, "first_platform_admin", "bootstrap-password-123")
+    db.commit()
+
+    response = client.post("/auth/register", json=payload)
+    assert response.status_code == 201
+    assert response.json()["username"] == "bootstrap_gated_customer"
