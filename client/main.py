@@ -255,7 +255,26 @@ def _dashboard():
                 clear_token()
                 return False
             if choice.upper() == "P":
-                _show({"user":user,"permissions":permissions},"Profile and security")
+                action = _menu("Profile and security", [
+                    ("1", "View profile and permissions"),
+                    ("2", "Set or update recovery phrase"),
+                    ("0", "Back"),
+                ])
+                if action == "1":
+                    _show({"user":user,"permissions":permissions},"Profile and security")
+                elif action == "2":
+                    current_password = Prompt.ask("Current password", password=True)
+                    phrase = Prompt.ask("New private recovery phrase (at least 20 characters)", password=True)
+                    confirmation = Prompt.ask("Confirm recovery phrase", password=True)
+                    if phrase != confirmation:
+                        console.print("[red]Recovery phrases do not match.[/red]")
+                    elif len(phrase) < 20:
+                        console.print("[red]Recovery phrase must contain at least 20 characters.[/red]")
+                    elif Confirm.ask("Save this recovery phrase and invalidate existing sessions?", default=False):
+                        _show(api.update_recovery_phrase(current_password, phrase), "Recovery phrase")
+                        clear_token()
+                        console.print("[yellow]Sign in again with your password.[/yellow]")
+                        return False
                 continue
             try: selected=modules[int(choice)-1]
             except (ValueError,IndexError):
