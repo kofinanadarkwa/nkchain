@@ -1,17 +1,18 @@
 # NKCHAIN FILE SUMMARY
 # Purpose: Initial schema alignment and append-only ledger migration.
-# Why this file matters: introspection and additive changes preserve existing rows while installing a database-level control against rewriting ledger history.
+# Why this file matters: migration-owned DDL makes fresh installs reproducible while additive introspection preserves existing customer and ledger rows.
 # Keep this module within its layer; cross-layer policy belongs at the owning boundary.
 
-"""Additive schema alignment for existing installs and fresh databases.
+"""Create the initial core schema and align supported legacy installations.
 
 Revision ID: 20261227_0001
 Revises:
 
-The first migration intentionally introspects existing tables rather than
-assuming an empty database. Existing customer and ledger rows are preserved;
-missing base tables are created, and only new nullable/defaulted columns are
-added to already-existing tables.
+This revision owns the DDL for the five foundational tables. It deliberately
+does not import ORM models or inspect current application metadata. Existing
+legacy tables are left in place; only missing core tables and compatibility
+columns are added. Later revisions own audit, session, recovery and throttle
+tables.
 """
 
 from alembic import op
@@ -24,39 +25,135 @@ branch_labels = None
 depends_on = None
 
 
-# Introspects the existing schema, creates missing base structures and adds required compatibility fields and ledger protections without discarding existing rows. This establishes the first explicit, data-preserving migration baseline.
+# Creates only missing foundational tables with migration-owned definitions.
+# Existing installations retain their original rows and table definitions;
+# later compatibility steps add only columns and constraints they require.
 def upgrade():
     bind = op.get_bind()
-    inspector = inspect(bind)
-    tables = set(inspector.get_table_names())
+    tables = set(inspect(bind).get_table_names())
 
-    # Create missing tables without dropping or rebuilding existing data.
-    from app.database.connection import Base
-    from app import models  # noqa: F401
-    Base.metadata.create_all(bind=bind, checkfirst=True)
+    if "users" not in tables:
+        op.create_table(
+            "users",
+            sa.Column("id", sa.Integer(), primary_key=True),
+            sa.Column("username", sa.String(50), nullable=False, unique=True),
+            sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        )
 
-    inspector = inspect(bind)
-    user_columns = {c["name"] for c in inspector.get_columns("users")}
+    if "accounts" not in tables:
+        op.create_table(
+            "accounts",
+            sa.Column("id", sa.Integer(), primary_key=True),
+            sa.Column("user_id", sa.Integer(), sa.ForeignKey("users.id"), nullable=True),
+            sa.Column("account_type", sa.String(10), nullable=False),
+            sa.Column("code", sa.String(50), nullable=True),
+            sa.CheckConstraint(
+                "account_type IN ('USER', 'SYSTEM')",
+                name="check_account_type",
+            ),
+            sa.CheckConstraint(
+                "(account_type = 'USER' AND user_id IS NOT NULL AND code IS NULL) "
+                "OR (account_type = 'SYSTEM' AND user_id IS NULL AND code IS NOT NULL)",
+                name="check_account_ownership",
+            ),
+            sa.UniqueConstraint("code", name="uq_accounts_code"),
+        )
+
+    if "assets" not in tables:
+        op.create_table(
+            "assets",
+            sa.Column("id", sa.Integer(), primary_key=True),
+            sa.Column("symbol", sa.String(20), nullable=False, unique=True),
+            sa.Column("name", sa.String(100), nullable=False),
+            sa.Column("decimal_places", sa.Integer(), nullable=False),
+            sa.Column("is_active", sa.Boolean(), nullable=False),
+            sa.CheckConstraint(
+                "decimal_places >= 0 AND decimal_places <= 18",
+                name="check_asset_decimal_places",
+            ),
+        )
+
+    if "ledger_transactions" not in tables:
+        op.create_table(
+            "ledger_transactions",
+            sa.Column("id", sa.Integer(), primary_key=True),
+            sa.Column("reference", sa.String(100), nullable=False, unique=True),
+            sa.Column("status", sa.String(20), nullable=False),
+            sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+            sa.CheckConstraint(
+                "status IN ('PENDING', 'COMPLETED', 'FAILED')",
+                name="check_transaction_status",
+            ),
+        )
+
+    if "ledger_entries" not in tables:
+        op.create_table(
+            "ledger_entries",
+            sa.Column("id", sa.Integer(), primary_key=True),
+            sa.Column("transaction_id", sa.Integer(),
+                      sa.ForeignKey("ledger_transactions.id"), nullable=False),
+            sa.Column("account_id", sa.Integer(),
+                      sa.ForeignKey("accounts.id"), nullable=False),
+            sa.Column("asset_id", sa.Integer(),
+                      sa.ForeignKey("assets.id"), nullable=False),
+            sa.Column("debit", sa.Numeric(38, 18), nullable=False,
+                      server_default=sa.text("0")),
+            sa.Column("credit", sa.Numeric(38, 18), nullable=False,
+                      server_default=sa.text("0")),
+            sa.CheckConstraint(
+                "debit >= 0 AND credit >= 0",
+                name="check_ledger_amounts_nonnegative",
+            ),
+            sa.CheckConstraint(
+                "(debit > 0 AND credit = 0) OR (credit > 0 AND debit = 0)",
+                name="check_ledger_entry_one_side",
+            ),
+        )
+        op.create_index(
+            "ix_ledger_entries_account_asset",
+            "ledger_entries",
+            ["account_id", "asset_id"],
+        )
+
+    # Add fields introduced after the original legacy schema. These steps are
+    # intentionally conditional because a partially upgraded installation
+    # may already contain some of them.
+    user_columns = {c["name"] for c in inspect(bind).get_columns("users")}
     if "password_hash" not in user_columns:
         op.add_column("users", sa.Column("password_hash", sa.String(255), nullable=True))
     if "role" not in user_columns:
-        op.add_column("users", sa.Column("role", sa.String(20), nullable=False,
-                                         server_default="CUSTOMER"))
+        op.add_column(
+            "users",
+            sa.Column("role", sa.String(20), nullable=False, server_default="CUSTOMER"),
+        )
     if "is_verified" not in user_columns:
-        op.add_column("users", sa.Column("is_verified", sa.Boolean(), nullable=False,
-                                         server_default=sa.false()))
+        op.add_column(
+            "users",
+            sa.Column("is_verified", sa.Boolean(), nullable=False, server_default=sa.false()),
+        )
 
-    transaction_columns = {c["name"] for c in inspect(bind).get_columns("ledger_transactions")}
+    transaction_columns = {
+        c["name"] for c in inspect(bind).get_columns("ledger_transactions")
+    }
     if "request_hash" not in transaction_columns:
-        op.add_column("ledger_transactions", sa.Column("request_hash", sa.String(64), nullable=True))
+        op.add_column(
+            "ledger_transactions",
+            sa.Column("request_hash", sa.String(64), nullable=True),
+        )
     if "reversal_of_id" not in transaction_columns:
         op.add_column(
             "ledger_transactions",
-            sa.Column("reversal_of_id", sa.Integer(),
-                      sa.ForeignKey("ledger_transactions.id"), nullable=True),
+            sa.Column(
+                "reversal_of_id",
+                sa.Integer(),
+                sa.ForeignKey("ledger_transactions.id"),
+                nullable=True,
+            ),
         )
+
     existing_constraints = {
-        item["name"] for item in inspect(bind).get_unique_constraints("ledger_transactions")
+        item["name"]
+        for item in inspect(bind).get_unique_constraints("ledger_transactions")
     }
     if "uq_ledger_transactions_reversal_of" not in existing_constraints:
         op.create_unique_constraint(
@@ -83,9 +180,8 @@ def upgrade():
     """)
 
 
-# Reverses only the schema changes introduced by this revision where safe. Keeping downgrade logic explicit supports controlled rollback while avoiding unintended deletion of pre-existing financial data.
+# Removes only the trigger and function introduced here. The migration keeps
+# data-bearing columns and all existing financial records during downgrade.
 def downgrade():
-    # The trigger can be removed safely. Data columns are retained deliberately:
-    # dropping credential/authorization data during downgrade risks account lockout.
     op.execute("DROP TRIGGER IF EXISTS trg_ledger_entries_append_only ON ledger_entries")
     op.execute("DROP FUNCTION IF EXISTS nkchain_reject_ledger_entry_mutation()")
