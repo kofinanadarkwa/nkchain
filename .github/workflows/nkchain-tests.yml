@@ -49,8 +49,12 @@ jobs:
           PGPASSWORD=postgres psql -h localhost -U postgres -d nkchain -v ON_ERROR_STOP=1 -c 'CREATE DATABASE nkchain_legacy_test;'
       - name: Validate migrations against a fresh database
         run: alembic upgrade head
+      - name: Verify ledger guards on a fresh migrated database
+        run: python scripts/verify_ledger_database_guards.py
       - name: Validate upgrade from a populated legacy database
         run: python scripts/test_legacy_migration.py
+      - name: Verify ledger guards on a populated legacy database
+        run: DATABASE_URL="$LEGACY_TEST_DATABASE_URL" python scripts/verify_ledger_database_guards.py
       - name: Check Python syntax
         run: python -m compileall -q app client scripts migrations
       - name: Run complete test suite
