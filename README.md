@@ -141,8 +141,7 @@ Pending requests expire 24 hours after submission. Once approved, the approval e
 Recovery throttles:
 - One request per user every 30 minutes.
 - At most three requests per user in a rolling 24-hour period.
-- Five incorrect recovery-phrase attempts trigger a 30-minute phrase-verification cooldown.
-- Login locks after four consecutive incorrect passwords for 30 minutes.
+- Login, recovery-phrase verification and recovery-phrase changes use escalating username-and-source-IP delays; no account-wide login lockout is imposed.
 - Registration, recovery submissions, recovery-phrase enrollment and password-reset attempts are limited to five per client IP per fixed 15-minute window. Login and recovery-status polling are limited to 10 per client IP per fixed 15-minute window. IP keys are stored as hashes in PostgreSQL.
 
 A login lockout prevents authentication; it does not freeze the customer's ledger account. A locked customer can still receive eligible transfers. Existing authenticated sessions are not blocked merely because the user has a login lockout; a completed password reset invalidates all old sessions.
