@@ -85,16 +85,16 @@ arguments: the supported client is interactive-only.
 
 At the **Welcome to NKChain** menu:
 
-1. Select **Create profile** and register `demo_alice` with a strong demo
+1. Select **Create account** and register `demo_alice` with a strong demo
    password and a private recovery phrase.
-2. Return to the welcome menu and repeat **Create profile** for `demo_bob`.
+2. Return to the welcome menu and repeat **Create account** for `demo_bob`.
 3. To authenticate an existing user, select **Sign in** directly
    from the welcome menu.
 4. Select **Sign in** and log in using the administrator credentials created
    in step 2 of the runbook.
 
-The **Existing account** submenu is reserved for account-recovery actions:
-**Recover password** and **Check password reset request**. These remain
+The **Account recovery** submenu is reserved for account-recovery actions:
+**Submit password recovery request** and **Check recovery request status**. These remain
 available without an active session so a locked-out user can recover access.
 
 Registration is intentionally separate from verification. A new customer
@@ -105,12 +105,12 @@ cannot perform financial operations until an administrator verifies them.
 From the administrator dashboard:
 
 1. Open **User administration**.
-2. Choose **Change user verification**.
+2. Choose **Change user verification status**.
 3. Enter Alice's user ID and confirm that she should be verified.
 4. Repeat for Bob's user ID.
 5. Return to the dashboard.
 
-Use **User administration → list users** to confirm the identities and IDs.
+Use **User administration → View registered users** to confirm the identities and IDs.
 The verification changes create administrative audit events.
 
 ## 5. Create customer accounts and register the demo asset
@@ -120,7 +120,7 @@ Create each customer's account using that customer's own session:
 1. Sign out from the administrator dashboard.
 2. Sign in as `demo_alice`.
 3. Open **Accounts → Create account** and confirm.
-4. Open **Accounts → List my accounts** and record Alice's account ID.
+4. Open **Accounts → View my accounts** and record Alice's account ID.
 5. Sign out, sign in as `demo_bob`, and create Bob's account in the same way.
 6. Record Bob's account ID, then sign out.
 7. Sign in again as the administrator.
@@ -176,8 +176,8 @@ rewrite ledger entries to reset balances.
    now and show her verified customer dashboard.
 2. Open **Profile and security** to show the authenticated identity and
    available permissions.
-3. Open **Accounts → List my accounts** and show Alice's account.
-4. Open **Accounts → View account** and enter Bob's account ID.
+3. Open **Accounts → View my accounts** and show Alice's account.
+4. Open **Accounts → View account details** and enter Bob's account ID.
 5. Confirm that the API denies access (the client displays the error rather
    than exposing Bob's account).
 6. Sign out and sign in as Bob. Show that Bob can view his own account but
@@ -191,7 +191,7 @@ ownership on every protected request.
 
 ## 8. Demonstrate a transfer and inspect the ledger
 
-Sign in as Alice and open **Transfers → Initiate transfer**.
+Sign in as Alice and open **Transfers → Make a transfer**.
 
 Enter:
 
@@ -216,7 +216,7 @@ header and its postings are committed together by the API.
 
 ## 9. Demonstrate idempotency in the UI
 
-While signed in as Alice, open **Transfers → Initiate transfer** again.
+While signed in as Alice, open **Transfers → Make a transfer** again.
 
 1. Enter the exact same sender, recipient, asset, amount and reference
    `DEMO-TRANSFER-001`.
@@ -268,7 +268,7 @@ Keep Bob's received 30.00 untouched so the reversal can remove it without
 making his customer balance negative.
 
 1. Sign in as the verified administrator.
-2. Open **Transaction reversal**.
+2. Open **Transaction reversals**.
 3. Enter the original transfer transaction ID shown in the transfer result
    or transaction inspection.
 4. Enter the unique reversal reference `DEMO-REVERSAL-001`.
@@ -450,7 +450,7 @@ the protection in an isolated database.
 Use a disposable database and test users only. Do not use real passwords or recovery phrases in screenshots, terminal recordings or interview demonstrations.
 
 1. Register a customer and create a long, unique recovery phrase (at least 20 characters). Explain that PostgreSQL stores only its password-hash representation.
-2. Sign out, open **Existing account** from the welcome menu, and choose **Recover password**.
+2. Sign out, open **Account recovery** from the welcome menu, and choose **Submit password recovery request**.
 3. Submit the username and correct phrase. Show the request ID and explain that the private receipt is returned only to the requester.
 4. Sign in as a verified administrator in a separate terminal. Open Password recovery requests. Show that the administrator sees the request ID, username, status and timestamps—but no recovery phrase, receipt, password or reset token.
 5. Approve the request. Return to the requester terminal and poll the status. The system delivers the latest one-time reset token to that requester only; polling again rotates it if the previous response was lost.
