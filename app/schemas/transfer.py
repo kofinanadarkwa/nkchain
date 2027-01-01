@@ -14,6 +14,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel, Field, field_validator
 from app.schemas.base import StrictRequestModel
+from app.core.transaction_reference import normalize_transaction_reference
 
 
 # Validates the sender, receiver, asset, positive Decimal amount and caller-provided idempotency reference. A stable reference is required so clients can safely retry a request after network uncertainty.
@@ -35,10 +36,7 @@ class TransferCreate(StrictRequestModel):
     @classmethod
     # Trims whitespace and rejects a reference that becomes empty. Canonicalizing the key avoids treating visually identical references as separate operations.
     def normalize_reference(cls, value: str) -> str:
-        value = value.strip()
-        if not value or any(ord(char) < 32 or ord(char) == 127 for char in value):
-            raise ValueError("Transaction reference must be non-empty and contain no control characters")
-        return value
+        return normalize_transaction_reference(value, "Transaction")
 
 
 # Defines the stable result returned for a posted or reversed transaction, including its lineage when it is a reversal.
@@ -56,7 +54,4 @@ class ReversalCreate(StrictRequestModel):
     @field_validator("reference")
     @classmethod
     def normalize_reference(cls, value: str) -> str:
-        value = value.strip()
-        if not value or any(ord(char) < 32 or ord(char) == 127 for char in value):
-            raise ValueError("Reversal reference must be non-empty and contain no control characters")
-        return value
+        return normalize_transaction_reference(value, "Reversal")
