@@ -46,14 +46,14 @@ class NKChainClient:
             if financial_write:
                 raise OutcomeUnknownError(
                     f"The {operation} request timed out; its outcome is unknown. "
-                    "Check its original reference before retrying and reuse the exact same payload."
+                    "check its original reference before retrying and reuse the exact same payload."
                 ) from exc
             raise APIError("Request timed out. Try again when the service is available.") from exc
         except httpx.RequestError as exc:
             if financial_write:
                 raise OutcomeUnknownError(
                     f"The {operation} request lost its connection; its outcome is unknown. "
-                    "Check its original reference before retrying and reuse the exact same payload."
+                    "check its original reference before retrying and reuse the exact same payload."
                 ) from exc
             raise APIError(f"Cannot reach NKChain API at {self.base_url}. Check the backend and API URL.") from exc
         if response.is_error:
