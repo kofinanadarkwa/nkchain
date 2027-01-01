@@ -21,7 +21,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.database.connection import Base
 
 
-# Defines the allowed lifecycle labels for a ledger transaction. Restricting the vocabulary keeps transaction state consistent across services, APIs and database constraints.
+# Defines the allowed final status classifications for a ledger transaction. Restricting the vocabulary keeps posting state consistent across services, APIs and database constraints.
 class TransactionStatus(StrEnum):
     """Final classification of a financial event, not a mutable lifecycle."""
 
