@@ -246,9 +246,8 @@ flowchart TD
     REQUEST["Protected API request"]
     VALIDATE["Verify JWT signature, expiry and revocation<br/>load current user from PostgreSQL"]
     VERSION{"Token version matches current user?"}
-    VERIFIED{"Current user verified?"}
-    ROLE{"Current database role permits route?"}
-    ALLOW["Authorize using route permission<br/>and resource ownership checks"]
+    POLICY["Apply this route's current database policy:<br/>verification · role · permission · ownership"]
+    ALLOW["Authorize request"]
     LOGOUT["POST /auth/logout"]
     REVOKE["Persist jti in revoked_tokens"]
 
@@ -282,11 +281,9 @@ flowchart TD
     VERIFY -->|Valid| RESETCOUNT --> JWT --> SESSION
     SESSION --> REQUEST --> VALIDATE --> VERSION
     VERSION -->|No| DENY
-    VERSION -->|Yes| VERIFIED
-    VERIFIED -->|No| DENY
-    VERIFIED -->|Yes| ROLE
-    ROLE -->|Allowed| ALLOW
-    ROLE -->|Denied| DENY
+    VERSION -->|Yes| POLICY
+    POLICY -->|Allowed| ALLOW
+    POLICY -->|Denied| DENY
     REQUEST --> LOGOUT --> REVOKE
 
     GUEST --> RECOVER --> RECIP --> PHRASE
