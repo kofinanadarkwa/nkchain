@@ -100,3 +100,26 @@ This document records properties that must remain true as NKChain evolves. These
 - A change that affects an invariant must include tests for the normal path, relevant failure paths and concurrency/idempotency behavior where applicable.
 - Update this file and the relevant manual/architecture sections when behavior or boundaries change.
 - Never document an intended future capability as an implemented feature.
+
+
+## 7. Password recovery and authentication throttling
+
+40. **Every new registration establishes a recovery credential.** The user supplies and confirms a recovery phrase of at least 20 characters. Only a slow hash is stored; the phrase is never returned by the API or shown to administrators.
+
+41. **The backend alone verifies recovery phrases.** A reset request cannot be created unless the submitted phrase verifies against the stored hash. Repeated incorrect phrase attempts trigger a 30-minute phrase-verification cooldown.
+
+42. **Administrator approval is not identity proof.** A verified administrator can approve or reject a phrase-verified request. The administrator sees request metadata only and cannot read the phrase, receipt, reset token, old password or new password.
+
+43. **Recovery receipts and reset tokens are secrets.** Only SHA-256 hashes are persisted. The receipt is bound to one request. An approved request yields one random reset token to the receipt holder; the token expires five minutes after delivery and can be consumed once.
+
+44. **Password reset is atomic and invalidates sessions.** Token consumption, password-hash replacement, lockout clearing and token-version increment commit together. A consumed, expired or invalid token cannot be replayed.
+
+45. **Recovery request frequency is bounded per user.** A user may create no more than one request every 30 minutes and no more than three requests in a rolling 24-hour period. Rejected and expired requests count because they were created requests.
+
+46. **Login lockout is an authentication control only.** Four consecutive incorrect passwords lock further login for 30 minutes. This state must not freeze the account, disable its ledger identity, prevent an eligible incoming transfer, or be consulted by transfer/ledger services.
+
+47. **Authentication endpoints have network-level throttles.** Login allows 10 attempts per client IP per fixed 15-minute window; recovery submission allows five attempts per client IP per fixed 15-minute window. PostgreSQL atomic upserts make counters consistent across workers. Only a one-way hash of the client address is stored.
+
+48. **A successful login resets consecutive failures.** A successful password reset also clears login failures and the active login lock. Expired locks no longer prevent login.
+
+49. **No administrator password provisioning API exists.** Administrators may verify users and approve/reject recovery requests, but cannot set customer passwords through normal admin routes or the interactive admin UI. Trusted local deployment-operator scripts are a separate break-glass capability and must remain restricted to server operators.
