@@ -142,6 +142,21 @@ def upgrade():
         $$ LANGUAGE plpgsql;
     """)
 
+    # Widen the storage type without changing existing values. NUMERIC(38,18)
+    # rounds inputs before row triggers can inspect them; unconstrained NUMERIC
+    # lets the trigger reject a 19th fractional digit while enforcing the same
+    # 20-integer/18-fractional capacity explicitly.
+    op.alter_column(
+        "ledger_entries", "debit",
+        existing_type=sa.Numeric(38, 18), type_=sa.Numeric(), existing_nullable=False,
+        postgresql_using="debit::numeric",
+    )
+    op.alter_column(
+        "ledger_entries", "credit",
+        existing_type=sa.Numeric(38, 18), type_=sa.Numeric(), existing_nullable=False,
+        postgresql_using="credit::numeric",
+    )
+
     op.execute("""
         CREATE OR REPLACE FUNCTION nkchain_enforce_ledger_asset_precision()
         RETURNS trigger AS $$
@@ -152,6 +167,10 @@ def upgrade():
             FROM assets WHERE id = NEW.asset_id;
             IF NOT FOUND THEN
                 RAISE EXCEPTION 'ledger entry references an unknown asset %', NEW.asset_id;
+            END IF;
+            IF abs(NEW.debit) >= 100000000000000000000
+               OR abs(NEW.credit) >= 100000000000000000000 THEN
+                RAISE EXCEPTION 'ledger entry amount exceeds NUMERIC(38,18) capacity';
             END IF;
             IF NEW.debit <> trunc(NEW.debit, allowed_decimals)
                OR NEW.credit <> trunc(NEW.credit, allowed_decimals) THEN
@@ -180,6 +199,16 @@ def upgrade():
 
 
 def downgrade():
+    op.alter_column(
+        "ledger_entries", "debit",
+        existing_type=sa.Numeric(), type_=sa.Numeric(38, 18), existing_nullable=False,
+        postgresql_using="debit::numeric(38,18)",
+    )
+    op.alter_column(
+        "ledger_entries", "credit",
+        existing_type=sa.Numeric(), type_=sa.Numeric(38, 18), existing_nullable=False,
+        postgresql_using="credit::numeric(38,18)",
+    )
     op.drop_index(
         "ix_ledger_entries_transaction_id",
         table_name="ledger_entries",
