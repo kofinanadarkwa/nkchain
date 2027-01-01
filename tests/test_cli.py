@@ -22,7 +22,7 @@ def test_interactive_menu_renders_choices_vertically(monkeypatch):
     selected = cli._menu(
         "Welcome to NKChain",
         [
-            ("1", "Create profile"),
+            ("1", "Create account"),
             ("2", "Sign in"),
             ("0", "Exit"),
         ],
@@ -30,14 +30,14 @@ def test_interactive_menu_renders_choices_vertically(monkeypatch):
 
     rendered = output.getvalue()
     assert selected == "2"
-    assert "Create profile" in rendered
+    assert "Create account" in rendered
     assert "Sign in" in rendered
     assert "Exit" in rendered
     assert "Welcome to NKChain" in rendered
     assert "Welcome menu" not in rendered
     assert "Option" not in rendered
     assert "Action" not in rendered
-    assert rendered.index("Create profile") < rendered.index("Sign in") < rendered.index("Exit")
+    assert rendered.index("Create account") < rendered.index("Sign in") < rendered.index("Exit")
 
     # The centered menu should leave substantial left padding before its first option.
     first_option_line = next(
@@ -73,7 +73,7 @@ def test_guest_home_menu_is_rendered_once(monkeypatch):
 
     output = StringIO()
     monkeypatch.setattr(cli, "console", Console(file=output, width=100))
-    choices = iter(["3", "0"])
+    choices = iter(["4", "0"])
     monkeypatch.setattr(cli.Prompt, "ask", lambda *args, **kwargs: next(choices))
 
     # Acts as a deterministic stand-in for NKChainClient so dashboard navigation can be tested without network calls or a running backend.
@@ -119,9 +119,9 @@ def test_guest_menu_groups_recovery_under_existing_account(monkeypatch):
 
     rendered = output.getvalue()
     assert "Sign in" in rendered
-    assert "Existing account" in rendered
-    assert "Recover password" in rendered
-    assert "Check password reset request" in rendered
+    assert "Account recovery" in rendered
+    assert "Submit password recovery request" in rendered
+    assert "Check recovery request status" in rendered
     assert rendered.index("Sign in") < rendered.index("Existing account")
     assert rendered.index("Welcome to NKChain") < rendered.index("Existing account")
 
@@ -156,7 +156,7 @@ def test_guest_sign_in_is_direct_welcome_action(monkeypatch):
 
     rendered = output.getvalue()
     assert "Signed in." in rendered
-    assert "Existing account" not in rendered
+    assert "Account recovery" in rendered
 
 
 # Verifies an unverified user's dashboard does not unnecessarily redraw its home menu after every operation.
@@ -209,7 +209,7 @@ def test_unverified_dashboard_home_menu_is_rendered_once(monkeypatch):
     assert cli._dashboard() is False
 
     rendered = output.getvalue()
-    assert rendered.count("NKChain Financial Operations") == 1
+    assert rendered.count("NKChain Customer Dashboard") == 1
     assert rendered.count("Account status") == 1
     assert "pending_customer" in rendered
     assert "SMOKE" in rendered
@@ -263,7 +263,7 @@ def test_unverified_dashboard_rerenders_when_verification_changes(monkeypatch):
 
     rendered = output.getvalue()
     assert rendered.count("NKChain Financial Operations") == 2
-    assert "Account status" in rendered
+    assert "Account pending verification" in rendered
     assert "Available operations" in rendered
     assert "Accounts" in rendered
 
