@@ -6,17 +6,18 @@
 """Request and response contracts for the Asset Registry."""
 
 from pydantic import BaseModel, ConfigDict, Field
+from app.schemas.base import StrictRequestModel
 
 
 # Validates new asset metadata, including symbol/name lengths and supported decimal precision. Rejecting invalid registry input at the boundary prevents inconsistent asset definitions.
-class AssetCreate(BaseModel):
+class AssetCreate(StrictRequestModel):
     symbol: str = Field(min_length=1, max_length=20)
     name: str = Field(min_length=1, max_length=100)
     decimal_places: int = Field(ge=0, le=18)
 
 
 # Defines the boolean activation-state request used by administrator asset lifecycle routes.
-class AssetStatusUpdate(BaseModel):
+class AssetStatusUpdate(StrictRequestModel):
     is_active: bool
 
 
