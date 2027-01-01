@@ -42,7 +42,7 @@ Administrator identity is separate from ledger ownership: a verified administrat
 - Account rows are locked in ascending ID order before spend checks.
 - A transfer reference is bound to a normalized request fingerprint.
 - The API independently enforces identity, verification, role and ownership.
-- Trusted local operator credential maintenance and completed password recovery increment token_version, invalidating older JWTs.
+- Trusted local operator credential maintenance and completed password recovery increment token_version, clear the affected user's authentication-throttle buckets and legacy lockout counters, and invalidate older JWTs. Operator credential changes are written to the administrative audit log.
 - Authentication failures use escalating username-and-source-IP throttles rather than account-wide lockouts, preventing remote denial of login to a victim account.
 - Administrative audit records are separate from financial ledger entries.
 
