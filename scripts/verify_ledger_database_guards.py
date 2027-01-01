@@ -408,7 +408,7 @@ def main() -> int:
     engine = create_engine(url, pool_pre_ping=True)
     try:
         verify_guards(engine)
-        print("Ledger immutability and per-asset balancing guards passed.")
+        print("Ledger immutability, status, precision, balancing and index guards passed.")
         return 0
     finally:
         engine.dispose()
