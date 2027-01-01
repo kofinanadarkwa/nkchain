@@ -13,7 +13,7 @@ from app.database.connection import get_db
 from app.models.user import User
 from app.models.audit import AuditLog
 from app.schemas.user import UserCreate, UserResponse
-from app.services.user_service import create_user as create_user_service, get_users
+from app.services.user_service import create_user as create_user_service, get_users, has_verified_administrator
 from app.core.rate_limit import enforce_ip_rate_limit
 
 router = APIRouter(prefix="/users", tags=["Users"])
@@ -23,6 +23,12 @@ class VerificationUpdate(StrictRequestModel):
 
 @router.post("/", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
 def create_user_endpoint(user_data: UserCreate, request: Request, db: Session = Depends(get_db)):
+    # Keep the legacy public creation route behind the same bootstrap gate as /auth/register.
+    if not has_verified_administrator(db):
+        raise HTTPException(
+            status_code=403,
+            detail="Customer registration is unavailable until a trusted operator provisions the initial administrator.",
+        )
     enforce_ip_rate_limit(db, request, "registration", 5)
     try:
         user = create_user_service(db, user_data.username, user_data.password,
