@@ -20,8 +20,10 @@ _PENDING_OPERATION_TYPES = {"transfer", "funding"}
 def get_token() -> str | None:
     try:
         return keyring.get_password(_SERVICE, _USERNAME)
-    except Exception:
-        return None
+    except Exception as exc:
+        raise RuntimeError(
+            "The OS credential store is unavailable. NKChain cannot safely determine whether a session is saved."
+        ) from exc
 
 
 # Rejects empty tokens and stores a valid bearer token in the OS credential manager. This avoids persisting session credentials in ordinary project files.
@@ -61,8 +63,10 @@ def get_recovery_receipt(request_id: int) -> str | None:
     try:
         raw = keyring.get_password(_SERVICE, _RECOVERY_USERNAME)
         return json.loads(raw).get(str(request_id)) if raw else None
-    except Exception:
-        return None
+    except Exception as exc:
+        raise RuntimeError(
+            "The OS credential store is unavailable. NKChain cannot safely retrieve the private recovery receipt."
+        ) from exc
 
 
 # Removes a receipt after rejection, expiry or successful password change.
