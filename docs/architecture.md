@@ -4,6 +4,33 @@ These diagrams describe the current implementation after PRs #8–#10, including
 
 ## 1. System context and runtime components
 
+### First-time bootstrap order
+
+```mermaid
+sequenceDiagram
+    actor Operator as Trusted deployment operator
+    participant DB as PostgreSQL
+    participant Script as provision_admin utility
+    participant API as FastAPI registration API
+    actor Customer
+    Operator->>DB: Configure database and apply Alembic migrations
+    Operator->>Script: Provision initial administrator
+    Script->>DB: Create verified ADMIN identity
+    Note over API,DB: Customer registration remains closed until a verified ADMIN exists
+    Customer->>API: POST /auth/register or POST /users/
+    API->>DB: Check for verified ADMIN
+    alt Initial administrator exists
+        API->>DB: Create unverified CUSTOMER
+        API-->>Customer: 201 Created
+    else No verified administrator
+        API-->>Customer: 403 Forbidden
+    end
+    Operator->>API: Start application after provisioning
+    API->>DB: Initialize separate EXTERNAL_FUNDING SYSTEM account
+```
+
+The initial administrator is the first human identity on a fresh deployment. The `EXTERNAL_FUNDING` account is a separate system-owned ledger account, initialized by application startup; it is not a user and cannot sign in.
+
 ```mermaid
 flowchart TB
     ACTOR[Customer or administrator]
