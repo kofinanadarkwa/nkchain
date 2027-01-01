@@ -1,6 +1,6 @@
 # NKChain — current architecture
 
-These diagrams describe the implementation represented by this branch, including administrator system funding, phrase-based password recovery, login protection and the security-hardening phase. They describe the **interactive-only Rich terminal**, FastAPI API, SQLAlchemy service/model layers, and PostgreSQL persistence. They are implementation diagrams, not target-state or historical designs.
+These diagrams describe the current implementation after PRs #8–#10, including administrator system funding, phrase-based password recovery, login protection and the security-hardening phase. They describe the **interactive-only Rich terminal**, FastAPI API, SQLAlchemy service/model layers, and PostgreSQL persistence. They are implementation diagrams, not target-state or historical designs.
 
 ## 1. System context and runtime components
 
