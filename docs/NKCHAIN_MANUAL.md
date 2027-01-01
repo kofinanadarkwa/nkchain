@@ -288,7 +288,7 @@ If the one-time token is lost after delivery or expires, submit another recovery
 - Three recovery requests maximum per user in any rolling 24-hour period.
 - Five incorrect recovery phrase attempts cause a 30-minute phrase-verification cooldown.
 - Four consecutive incorrect login passwords lock login for 30 minutes.
-- Per client IP, login allows 10 attempts and recovery allows five attempts per fixed 15-minute window.
+- Per client IP, login and recovery-status polling allow 10 requests; recovery submission, recovery-phrase enrollment and password-reset attempts allow five requests per fixed 15-minute window.
 
 These are backend controls, not CLI-only checks. A lockout affects login only: it does not freeze the ledger account, block outgoing activity from an already-authorized session, or prevent eligible incoming transfers. A successful password reset increments the token version and invalidates all prior sessions.
 
