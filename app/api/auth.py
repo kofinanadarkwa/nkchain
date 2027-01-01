@@ -20,6 +20,7 @@ from app.models.rate_limit import RateLimitBucket
 from app.services.user_service import create_user as create_user_service, has_verified_administrator
 from app.services.password_recovery_service import cancel_open_recovery_requests
 from app.core.rate_limit import enforce_ip_rate_limit, user_rate_limit
+from app.services.auth_throttle import remaining_delay, record_failure, clear_failures
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 LOGIN_FAILURE_LIMIT = 4
@@ -130,33 +131,22 @@ def register(payload: Registration, client_request: Request, db: Session = Depen
 @router.post("/login")
 def login(payload: Credentials, client_request: Request, db: Session = Depends(get_db)):
     enforce_ip_rate_limit(db, client_request, "login", LOGIN_IP_LIMIT)
-    user = db.query(User).filter(User.username == payload.username.strip()).with_for_update().first()
-    now = datetime.now(timezone.utc)
-    if user is None:
-        # Perform a slow hash verification for unknown names to reduce timing-based enumeration.
-        verify_password(payload.password, _DUMMY_PASSWORD_HASH)
+    username = payload.username.strip()
+    delay = remaining_delay(db, "login", username, client_request)
+    if delay:
+        raise HTTPException(
+            status_code=429,
+            detail="Invalid username or password",
+            headers={"Retry-After": str(delay)},
+        )
+    user = db.query(User).filter(User.username == username).with_for_update().first()
+    password_hash = user.password_hash if user is not None else _DUMMY_PASSWORD_HASH
+    if not verify_password(payload.password, password_hash):
+        record_failure(db, "login", username, client_request)
+        db.commit()
         raise HTTPException(status_code=401, detail="Invalid username or password",
                             headers={"WWW-Authenticate": "Bearer"})
-    locked_until = _aware(user.locked_until)
-    if locked_until and locked_until > now:
-        raise HTTPException(status_code=423, detail=f"Account login is temporarily locked until {locked_until.isoformat()}")
-    if locked_until and locked_until <= now:
-        user.locked_until = None
-        user.failed_login_attempts = 0
-    if not verify_password(payload.password, user.password_hash):
-        user.failed_login_attempts += 1
-        if user.failed_login_attempts >= LOGIN_FAILURE_LIMIT:
-            user.failed_login_attempts = 0
-            user.locked_until = now + timedelta(minutes=LOGIN_LOCK_MINUTES)
-            db.add(AuditLog(actor_user_id=user.id, action="LOGIN_LOCKOUT_TRIGGERED",
-                            target_type="USER", target_id=str(user.id), details={"duration_minutes": LOGIN_LOCK_MINUTES}))
-            db.commit()
-            raise HTTPException(status_code=423, detail="Four consecutive failed attempts. Login is locked for 30 minutes.")
-        db.commit()  # Persist the failure before returning; raising first would roll it back.
-        raise HTTPException(status_code=401, detail="Invalid username or password",
-                            headers={"WWW-Authenticate": "Bearer"})
-    user.failed_login_attempts = 0
-    user.locked_until = None
+    clear_failures(db, "login", username, client_request)
     db.commit()
     return {"access_token": create_access_token(user), "token_type": "bearer", "expires_in": 1800,
             "user": {"id": user.id, "username": user.username, "role": user.role,
@@ -167,22 +157,21 @@ def login(payload: Credentials, client_request: Request, db: Session = Depends(g
 def create_recovery_request(payload: RecoveryRequestCreate, client_request: Request, db: Session = Depends(get_db)):
     enforce_ip_rate_limit(db, client_request, "recovery", RECOVERY_IP_LIMIT)
     now = datetime.now(timezone.utc)
-    user = db.query(User).filter(User.username == payload.username.strip()).with_for_update().first()
-    # Generic response for missing users and incorrect phrases avoids confirming account existence.
-    if user is None or not user.reset_phrase_hash:
-        raise HTTPException(status_code=202, detail="If the supplied recovery details are valid, a request can be submitted.")
-    phrase_lock = _aware(user.recovery_phrase_locked_until)
-    if phrase_lock and phrase_lock > now:
-        raise HTTPException(status_code=429, detail="Recovery phrase verification is temporarily rate-limited.")
-    if not verify_password(payload.reset_phrase, user.reset_phrase_hash):
-        user.recovery_phrase_failures += 1
-        if user.recovery_phrase_failures >= RECOVERY_PHRASE_FAILURE_LIMIT:
-            user.recovery_phrase_failures = 0
-            user.recovery_phrase_locked_until = now + timedelta(minutes=RECOVERY_PHRASE_LOCK_MINUTES)
+    username = payload.username.strip()
+    generic_response = "If the supplied recovery details are valid, a request can be submitted."
+    if remaining_delay(db, "recovery", username, client_request):
+        raise HTTPException(status_code=202, detail=generic_response)
+    user = db.query(User).filter(User.username == username).with_for_update().first()
+    phrase_hash = user.reset_phrase_hash if user is not None else None
+    if not phrase_hash:
+        verify_password(payload.reset_phrase, _DUMMY_PASSWORD_HASH)
         db.commit()
-        raise HTTPException(status_code=202, detail="If the supplied recovery details are valid, a request can be submitted.")
-    user.recovery_phrase_failures = 0
-    user.recovery_phrase_locked_until = None
+        raise HTTPException(status_code=202, detail=generic_response)
+    if not verify_password(payload.reset_phrase, phrase_hash):
+        record_failure(db, "recovery", username, client_request)
+        db.commit()
+        raise HTTPException(status_code=202, detail=generic_response)
+    clear_failures(db, "recovery", username, client_request)
     latest = (db.query(PasswordResetRequest).filter(PasswordResetRequest.user_id == user.id)
               .order_by(PasswordResetRequest.created_at.desc()).first())
     if latest and _aware(latest.created_at) > now - timedelta(minutes=RESET_COOLDOWN_MINUTES):
@@ -262,14 +251,14 @@ def update_recovery_phrase(payload: RecoveryPhraseUpdate, request: Request,
         user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     enforce_ip_rate_limit(db, request, "recovery-phrase", RECOVERY_IP_LIMIT)
     user = db.query(User).filter(User.id == user.id).with_for_update().one()
+    username = user.username
+    if remaining_delay(db, "recovery-phrase-change", username, request):
+        raise HTTPException(status_code=429, detail="Current password is incorrect.")
     if not verify_password(payload.current_password, user.password_hash):
-        user.failed_login_attempts += 1
-        if user.failed_login_attempts >= LOGIN_FAILURE_LIMIT:
-            user.failed_login_attempts = 0
-            user.locked_until = datetime.now(timezone.utc) + timedelta(minutes=LOGIN_LOCK_MINUTES)
+        record_failure(db, "recovery-phrase-change", username, request)
         db.commit()
         raise HTTPException(status_code=401, detail="Current password is incorrect")
-    user.failed_login_attempts = 0
+    clear_failures(db, "recovery-phrase-change", username, request)
     cancel_open_recovery_requests(db, user.id)
     user.reset_phrase_hash = hash_password(payload.reset_phrase)
     user.token_version += 1
