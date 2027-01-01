@@ -61,7 +61,11 @@ SQLAlchemy models describe persisted entities. PostgreSQL constraints provide a 
 
 ## 4. Identity, sessions and permissions
 
-Registration creates an unverified customer identity and requires a confirmed recovery phrase of at least 10 characters. A verified administrator can list users, change verification state, and approve or reject phrase-verified password-recovery requests. Administrators cannot provision customer passwords through the application. Public registration does not grant administrator privileges.
+### First-time administrator bootstrap
+
+A fresh deployment starts with an empty human-user table. After PostgreSQL is prepared and `alembic upgrade head` succeeds, a trusted deployment operator runs `python -m scripts.provision_admin` against the intended `DATABASE_URL`. This creates the first human identity as a verified ADMIN. Start the API only after provisioning; its lifespan then initializes the separate `EXTERNAL_FUNDING` SYSTEM ledger account. Customer self-registration remains disabled until a verified administrator exists. The API checks this condition on both public registration routes, so direct HTTP requests cannot create a customer ahead of the initial administrator. The operator utility remains a break-glass tool and must not be exposed through the public CLI or API.
+
+On a fresh deployment, a trusted server operator must provision the initial verified administrator with `python -m scripts.provision_admin` after applying migrations and before customer registration is enabled. Both public registration routes (`POST /auth/register` and the legacy `POST /users/`) enforce this requirement in the backend and return HTTP 403 until a verified ADMIN exists; the CLI is not the enforcement boundary. Once bootstrapped, registration creates an unverified customer identity and requires a confirmed recovery phrase of at least 10 characters. Public registration never grants administrator privileges. A verified administrator can list users, change verification state, and approve or reject phrase-verified password-recovery requests, but cannot provision customer passwords through the application.
 
 Passwords and recovery phrases are stored only as pwdlib password hashes; plaintext credentials are not persisted. Authentication returns a short-lived signed bearer token. The token includes a subject, role snapshot, unique token identifier (jti), issue/expiry times and the user's token version. Four consecutive incorrect login passwords trigger a 30-minute lock on new login attempts.
 
@@ -159,7 +163,7 @@ The OpenAPI document is available at /docs when the backend is running.
 | Route | Purpose | Access |
 |---|---|---|
 | GET /health | Liveness response | Public |
-| POST /auth/register, POST /users/ | Register a customer with password and confirmed recovery phrase | Public, rate-limited |
+| POST /auth/register, POST /users/ | Register a customer with password and confirmed recovery phrase | Public after a verified ADMIN exists; otherwise HTTP 403; rate-limited when enabled |
 | POST /auth/login (also POST /auth/token) | Authenticate and issue a bearer token | Public, rate-limited |
 | GET /auth/me, GET /auth/permissions | Current identity and permissions | Authenticated |
 | POST /auth/logout | Revoke current bearer token | Authenticated |
@@ -193,7 +197,7 @@ NKChain exposes one Rich interactive dashboard. Start it from the repository roo
 
     python -m client.main
 
-After checking API health, the welcome menu presents **Create account**, **Sign in**, **Account recovery**, **About NKChain** and **Exit**. Selecting **Create account** opens a separate submenu with only **Create a normal user account** and **Back to welcome menu**. Public self-registration always calls the customer registration flow; it does not accept a role choice and cannot create an administrator. The **Account recovery** submenu contains **Submit password recovery request**, **Check recovery request status** and **Back to welcome menu**. Both recovery actions remain accessible without an authenticated session. The requester must retain the private recovery receipt to check status later. After sign-in, the dashboard loads the current profile and permissions from the API.
+After checking API health, the welcome menu presents **Create account**, **Sign in**, **Account recovery**, **About NKChain** and **Exit**. Selecting **Create account** opens a separate submenu with only **Create a normal user account** and **Back to welcome menu**. On a fresh deployment, the backend rejects that registration with HTTP 403 until a trusted operator provisions the initial verified administrator. Once bootstrap is complete, public self-registration creates only an unverified customer; it does not accept a role choice and cannot create an administrator. The **Account recovery** submenu contains **Submit password recovery request**, **Check recovery request status** and **Back to welcome menu**. Both recovery actions remain accessible without an authenticated session. The requester must retain the private recovery receipt to check status later. After sign-in, the dashboard loads the current profile and permissions from the API.
 
 **Unverified customer menu — Account pending verification**
 
