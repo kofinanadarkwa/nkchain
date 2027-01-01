@@ -1,0 +1,104 @@
+"""ASGI request-boundary protections for the JSON API."""
+import json
+import logging
+import os
+
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from app.core.rate_limit import enforce_ip_rate_limit
+from app.database.connection import SessionLocal
+from starlette.requests import Request
+from fastapi import HTTPException
+
+logger = logging.getLogger("nkchain.security")
+
+
+class RequestBoundaryMiddleware:
+    """Bounds request memory use, enforces JSON API contracts and global IP quotas."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+        self.max_body_bytes = int(os.getenv("NKCHAIN_MAX_REQUEST_BYTES", "65536"))
+        self.ip_limit = int(os.getenv("NKCHAIN_API_IP_LIMIT", "600"))
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope.get("path") == "/health":
+            await self.app(scope, receive, send)
+            return
+
+        method = scope.get("method", "GET").upper()
+        headers = {key.lower(): value for key, value in scope.get("headers", [])}
+        content_length = headers.get(b"content-length")
+        if content_length:
+            try:
+                if int(content_length) > self.max_body_bytes:
+                    await self._reject(send, 413, "Request body is too large")
+                    logger.warning("security.request_rejected", extra={"reason": "body_too_large", "path": scope.get("path")})
+                    return
+            except ValueError:
+                await self._reject(send, 400, "Invalid Content-Length")
+                return
+
+        if method in {"POST", "PUT", "PATCH"}:
+            content_type = headers.get(b"content-type", b"").split(b";", 1)[0].strip().lower()
+            if content_type != b"application/json":
+                await self._reject(send, 415, "Content-Type must be application/json")
+                logger.warning("security.request_rejected", extra={"reason": "unsupported_content_type", "path": scope.get("path")})
+                return
+
+        # Compressed request bodies are unnecessary for this small JSON API and
+        # complicate safe size accounting (decompression bombs).
+        content_encoding = headers.get(b"content-encoding", b"identity").lower()
+        if content_encoding not in {b"", b"identity"}:
+            await self._reject(send, 415, "Compressed request bodies are not supported")
+            return
+
+        body = bytearray()
+        more_body = True
+        while more_body:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            if message["type"] == "http.request":
+                body.extend(message.get("body", b""))
+                if len(body) > self.max_body_bytes:
+                    await self._reject(send, 413, "Request body is too large")
+                    logger.warning("security.request_rejected", extra={"reason": "body_too_large", "path": scope.get("path")})
+                    return
+                more_body = message.get("more_body", False)
+
+        sent = False
+        async def replay() -> Message:
+            nonlocal sent
+            if not sent:
+                sent = True
+                return {"type": "http.request", "body": bytes(body), "more_body": False}
+            return {"type": "http.request", "body": b"", "more_body": False}
+
+        request = Request(scope, receive=replay)
+        if scope.get("path", "").startswith("/"):
+            first_segment = scope["path"].split("/", 2)[1] or "root"
+            action = f"api:{method.lower()}:{first_segment}"
+            db = SessionLocal()
+            try:
+                enforce_ip_rate_limit(db, request, action, self.ip_limit)
+            except HTTPException as exc:
+                logger.warning("security.rate_limit", extra={"path": scope.get("path"), "status_code": exc.status_code})
+                await self._reject(send, exc.status_code, str(exc.detail), exc.headers)
+                return
+            finally:
+                db.close()
+
+        async def replay_receive() -> Message:
+            return await replay()
+
+        await self.app(scope, replay_receive, send)
+
+    @staticmethod
+    async def _reject(send: Send, status_code: int, detail: str, headers: dict | None = None) -> None:
+        payload = json.dumps({"detail": detail}).encode("utf-8")
+        response_headers = [(b"content-type", b"application/json"), (b"content-length", str(len(payload)).encode())]
+        for name, value in (headers or {}).items():
+            response_headers.append((name.lower().encode(), str(value).encode()))
+        await send({"type": "http.response.start", "status": status_code, "headers": response_headers})
+        await send({"type": "http.response.body", "body": payload})
