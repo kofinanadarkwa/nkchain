@@ -20,9 +20,13 @@ from rich.prompt import Prompt, Confirm, IntPrompt
 from rich.table import Table
 from rich.text import Text
 
-from client.api_client import NKChainClient, APIError
-from client.session import (get_token, save_token, clear_token, save_recovery_receipt,
-                             get_recovery_receipt, clear_recovery_receipt)
+from client.api_client import NKChainClient, APIError, OutcomeUnknownError
+from client.session import (
+    get_token, save_token, clear_token, save_recovery_receipt,
+    get_recovery_receipt, clear_recovery_receipt,
+    save_pending_financial_operation, get_pending_financial_operation,
+    clear_pending_financial_operation,
+)
 
 console = Console()
 
@@ -61,6 +65,58 @@ def _show(value, title="NKChain"):
         console.print(table)
         return
     console.print(Panel.fit(Text(str(value)), title=title, border_style="cyan"))
+
+
+# Persists the exact request before submission and retains it whenever the backend outcome cannot be confirmed.
+def _submit_financial_operation(api, user_id: int, operation_type: str, payload: dict):
+    try:
+        save_pending_financial_operation(user_id, operation_type, payload)
+    except (RuntimeError, ValueError) as exc:
+        console.print(Text(str(exc), style="red"))
+        return None
+
+    try:
+        if operation_type == "transfer":
+            result = api.transfer(
+                payload["sender_account_id"], payload["receiver_account_id"],
+                payload["asset"], payload["amount"], payload["reference"],
+            )
+        elif operation_type == "funding":
+            result = api.fund_user_account(
+                payload["account_id"], payload["asset"], payload["amount"],
+                payload["reference"],
+            )
+        else:
+            raise ValueError("Unsupported financial operation.")
+    except OutcomeUnknownError as exc:
+        console.print(Text(
+            f"{exc} The exact request and reference are saved in the OS credential manager. "
+            "Resume this operation from its menu; do not create a replacement reference.",
+            style="yellow",
+        ))
+        return None
+    except APIError as exc:
+        if getattr(exc, "status_code", None) == 409:
+            console.print(Text(
+                f"{exc} The pending request is retained because this reference needs investigation.",
+                style="yellow",
+            ))
+            return None
+        try:
+            clear_pending_financial_operation(user_id, operation_type)
+        except RuntimeError as cleanup_error:
+            console.print(Text(str(cleanup_error), style="yellow"))
+        raise
+
+    try:
+        clear_pending_financial_operation(user_id, operation_type)
+    except RuntimeError as exc:
+        console.print(Text(
+            f"The operation completed, but its local retry marker could not be cleared: {exc}",
+            style="yellow",
+        ))
+    _show(result)
+    return result
 
 
 # Validates a user's selection against the displayed options and optionally renders the menu. It centralizes navigation input so invalid choices cannot dispatch arbitrary actions.
@@ -361,6 +417,22 @@ def _dashboard():
                     elif action=="2": _show(api.list_user_accounts())
                     elif action=="3": _show(api.get_account(IntPrompt.ask("Account ID")))
                 elif selected == "Transfers":
+                    pending_transfer = get_pending_financial_operation(user["id"], "transfer")
+                    if pending_transfer:
+                        _show(pending_transfer, "Transfer awaiting outcome confirmation")
+                        action = _menu("Unresolved transfer", [
+                            ("1", "Retry the exact same transfer"),
+                            ("2", "Check the original reference"),
+                            ("0", "Back"),
+                        ])
+                        if action == "1":
+                            _submit_financial_operation(api, user["id"], "transfer", pending_transfer)
+                        elif action == "2":
+                            existing = api.get_transfer(pending_transfer["reference"])
+                            clear_pending_financial_operation(user["id"], "transfer")
+                            _show(existing, "Confirmed transfer")
+                        continue
+
                     action = _menu(
                         "Transfers",
                         [
@@ -370,14 +442,26 @@ def _dashboard():
                             ("0", "Back"),
                         ],
                     )
-                    if action=="1":
-                        sender=IntPrompt.ask("Sender account"); receiver=IntPrompt.ask("Recipient account")
-                        asset=Prompt.ask("Asset").upper(); amount=Prompt.ask("Amount")
-                        ref=Prompt.ask("Reference",default=f"cli-{uuid4()}")
-                        _show({"sender":sender,"receiver":receiver,"asset":asset,"amount":amount,"reference":ref},"Transfer preview")
-                        if Confirm.ask("Submit this exact transfer?",default=False): _show(api.transfer(sender,receiver,asset,amount,ref))
-                    elif action=="2": _show(api.list_transactions())
-                    elif action=="3": _show(api.get_transfer(Prompt.ask("Reference")))
+                    if action == "1":
+                        sender = IntPrompt.ask("Sender account")
+                        receiver = IntPrompt.ask("Recipient account")
+                        asset = Prompt.ask("Asset").strip().upper()
+                        amount = Prompt.ask("Amount").strip()
+                        reference = Prompt.ask("Reference", default=f"cli-{uuid4()}").strip()
+                        payload = {
+                            "sender_account_id": sender,
+                            "receiver_account_id": receiver,
+                            "asset": asset,
+                            "amount": amount,
+                            "reference": reference,
+                        }
+                        _show(payload, "Transfer preview")
+                        if Confirm.ask("Submit this exact transfer?", default=False):
+                            _submit_financial_operation(api, user["id"], "transfer", payload)
+                    elif action == "2":
+                        _show(api.list_transactions())
+                    elif action == "3":
+                        _show(api.get_transfer(Prompt.ask("Reference")))
                 elif selected == "Balances":
                     _show(api.list_user_accounts(),"My accounts")
                     _show(api.balances(IntPrompt.ask("Account ID")),"Ledger-derived balances")
@@ -407,6 +491,17 @@ def _dashboard():
                         if Confirm.ask("Deactivate " + symbol + "?", default=False):
                             _show(api.set_asset_active(symbol, False))
                 elif selected == "System funding":
+                    pending_funding = get_pending_financial_operation(user["id"], "funding")
+                    if pending_funding:
+                        _show(pending_funding, "Funding awaiting outcome confirmation")
+                        action = _menu("Unresolved system funding", [
+                            ("1", "Retry the exact same funding request"),
+                            ("0", "Back"),
+                        ])
+                        if action == "1":
+                            _submit_financial_operation(api, user["id"], "funding", pending_funding)
+                        continue
+
                     fundable_accounts = api.list_fundable_accounts()
                     _show(fundable_accounts, "Customer accounts eligible for funding")
                     if not fundable_accounts:
@@ -432,7 +527,12 @@ def _dashboard():
                         "source": "EXTERNAL_FUNDING system account",
                     }, "System funding review")
                     if Confirm.ask("Post this funding transaction?", default=False):
-                        _show(api.fund_user_account(account_id, asset, amount, reference))
+                        _submit_financial_operation(api, user["id"], "funding", {
+                            "account_id": account_id,
+                            "asset": asset,
+                            "amount": amount,
+                            "reference": reference,
+                        })
                 elif selected == "Transaction reversals":
                     txid = IntPrompt.ask("Original transaction ID")
                     ref = Prompt.ask("Unique reversal reference", default="reversal-" + str(uuid4()))
@@ -466,7 +566,7 @@ def _dashboard():
                             if Confirm.ask(("Approve" if approved else "Reject") + f" request {request_id}?", default=False):
                                 _show(api.decide_password_reset(request_id, approved), "Recovery decision")
                 elif selected == "Administrative audit log": _show(api.audit_logs())
-            except (APIError,ValueError) as exc:
+            except (APIError, RuntimeError, ValueError) as exc:
                 console.print(Text(str(exc), style="red"))
     finally:
         api.close()
