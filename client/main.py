@@ -549,17 +549,12 @@ def _dashboard():
                         _show(pending_reversal, "Reversal awaiting outcome confirmation")
                         action = _menu("Unresolved reversal", [
                             ("1", "Retry the exact same reversal"),
-                            ("2", "Check the original reversal reference"),
                             ("0", "Back"),
                         ])
                         if action == "1":
                             _submit_financial_operation(
                                 api, user["id"], "reversal", pending_reversal, resuming=True
                             )
-                        elif action == "2":
-                            existing = api.get_transfer(pending_reversal["reference"])
-                            clear_pending_financial_operation(user["id"], "reversal")
-                            _show(existing, "Confirmed reversal")
                         continue
                     txid = IntPrompt.ask("Original transaction ID")
                     ref = Prompt.ask("Unique reversal reference", default="reversal-" + str(uuid4()))
