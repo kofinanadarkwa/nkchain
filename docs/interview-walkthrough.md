@@ -98,19 +98,34 @@ allowed to reuse the original transaction's registered asset and postings,
 even if that asset is now inactive. Otherwise, deactivation could prevent
 correction of an existing financial event.
 
-### Administrator system funding
+### Administrator identity versus system funding account
 
-The administrator funding menu is a controlled internal ledger operation, not
-a simulated external deposit. A verified administrator submits a customer
-account ID, active asset, positive Decimal amount and stable reference. The
-API authorizes the administrator; the funding service fingerprints the
-account/asset/amount and takes a PostgreSQL advisory lock for the reference.
-The ledger service posts a debit to the customer and an equal credit to
-`EXTERNAL_FUNDING`. The API commits those entries with an
-`ACCOUNT_FUNDED` audit event that records the administrator and transaction.
-An identical retry returns the original transaction; changed-payload reuse
-returns a conflict. The UI only displays this operation to administrators,
-but the API is the actual security boundary.
+The administrator and `EXTERNAL_FUNDING` are separate entities with different
+responsibilities. The administrator is a human `User` identity with the
+verified ADMIN role. `EXTERNAL_FUNDING` is an NKChain-owned SYSTEM ledger
+account with no user owner (`user_id = NULL`); it is not a login, service-user
+or administrator wallet.
+
+A verified administrator is allowed to initiate the funding workflow, but
+that permission does not make the administrator the owner of, or a direct
+operator of, the system account. The API accepts the customer USER account
+as the target. The ledger service resolves `EXTERNAL_FUNDING` internally and
+uses it as the counter-account. The ledger entries identify the customer and
+system accounts; the `ACCOUNT_FUNDED` audit event identifies the human actor
+through `actor_user_id`. This separation answers two different questions:
+which accounts did the money move between, and which administrator requested
+the operation?
+
+The administrator funding menu is a controlled internal ledger operation,
+not a simulated external deposit. A verified administrator submits a
+customer account ID, active asset, positive Decimal amount and stable
+reference. The funding service fingerprints the account/asset/amount and
+takes a PostgreSQL advisory lock for the reference. The ledger service posts
+a debit to the customer and an equal credit to `EXTERNAL_FUNDING`. The API
+commits those entries with an `ACCOUNT_FUNDED` audit event. An identical
+retry returns the original transaction; changed-payload reuse returns a
+conflict. The UI only displays this operation to administrators, but the API
+is the actual security boundary.
 
 ## 4. Transfer lifecycle
 
