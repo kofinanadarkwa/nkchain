@@ -14,6 +14,10 @@ class APIError(Exception):
     """A translated backend or transport error safe to show in the terminal."""
 
 
+class OutcomeUnknownError(APIError):
+    """A financial write may have committed even though its response was lost."""
+
+
 # Provides the CLI's single HTTP boundary to the FastAPI backend. It centralizes authentication headers, endpoint paths, timeouts and error translation so terminal workflows never access database models or services directly.
 class NKChainClient:
     # Creates a reusable HTTPX client with the configured API URL and timeout, and optionally attaches a bearer token. Centralizing this setup keeps every CLI request consistent.
@@ -30,11 +34,23 @@ class NKChainClient:
 
     # Sends an HTTP request, translates transport and backend failures into APIError, handles empty responses and parses JSON. This is the single place where HTTP behavior is normalized for all CLI operations.
     def request(self, method: str, path: str, **kwargs):
+        financial_write = method.upper() == "POST" and path in {"/transfers/", "/admin/funding"}
+        operation = "funding" if path == "/admin/funding" else "transfer"
         try:
             response = self.http.request(method, path, **kwargs)
         except httpx.TimeoutException as exc:
-            raise APIError("Request timed out. For a transfer, check its original reference before retrying.") from exc
+            if financial_write:
+                raise OutcomeUnknownError(
+                    f"The {operation} request timed out; its outcome is unknown. "
+                    "Check its original reference before retrying and reuse the exact same payload."
+                ) from exc
+            raise APIError("Request timed out. Try again when the service is available.") from exc
         except httpx.RequestError as exc:
+            if financial_write:
+                raise OutcomeUnknownError(
+                    f"The {operation} request lost its connection; its outcome is unknown. "
+                    "Check its original reference before retrying and reuse the exact same payload."
+                ) from exc
             raise APIError(f"Cannot reach NKChain API at {self.base_url}. Check the backend and API URL.") from exc
         if response.is_error:
             try:
@@ -42,12 +58,22 @@ class NKChainClient:
                 detail = body.get("detail", response.text) if isinstance(body, dict) else response.text
             except ValueError:
                 detail = response.text
+            if financial_write and response.status_code >= 500:
+                raise OutcomeUnknownError(
+                    f"The {operation} request returned HTTP {response.status_code}; "
+                    "its outcome is unknown. Retry only with the original reference and exact same payload."
+                )
             raise APIError(f"HTTP {response.status_code}: {detail}")
         if response.status_code == 204 or not response.content:
             return None
         try:
             return response.json()
         except ValueError as exc:
+            if financial_write:
+                raise OutcomeUnknownError(
+                    f"The {operation} request returned an unreadable response; its outcome is unknown. "
+                    "Retry only with the original reference and exact same payload."
+                ) from exc
             raise APIError("The NKChain API returned invalid JSON.") from exc
 
     # Calls the API liveness endpoint so the guest flow can detect an unavailable backend before presenting workflows.
