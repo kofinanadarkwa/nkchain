@@ -73,7 +73,7 @@ This document records properties that must remain true as NKChain evolves. These
 
 29. **Revoked sessions stay revoked.** Logout records the token `jti` server-side. A revoked token must not authenticate again before its natural expiry.
 
-30. **Credential provisioning invalidates older sessions.** Incrementing a user's `token_version` invalidates tokens issued with an earlier version.
+30. **Password and recovery-phrase changes invalidate older sessions.** A successful password reset or authenticated recovery-phrase update increments the user's `token_version`, invalidating tokens issued with an earlier version. Administrators cannot provision customer passwords through the application.
 
 31. **Unverified users cannot perform verified-customer operations.** Administrator operations require both a verified user and the ADMIN role. These checks are enforced by backend dependencies, not by whether a CLI menu item is visible.
 
