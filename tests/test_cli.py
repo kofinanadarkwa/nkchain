@@ -594,6 +594,32 @@ def test_financial_operation_is_saved_before_request_and_retained_after_timeout(
     assert cleared == []
 
 
+def test_resumed_financial_operation_keeps_pending_after_auth_error(monkeypatch):
+    saved = []
+    cleared = []
+    payload = {
+        "sender_account_id": 1,
+        "receiver_account_id": 2,
+        "asset": "USDC",
+        "amount": "5.00",
+        "reference": "stable-transfer-ref",
+    }
+
+    monkeypatch.setattr(cli, "save_pending_financial_operation",
+                        lambda user_id, kind, value: saved.append((user_id, kind, value)))
+    monkeypatch.setattr(cli, "clear_pending_financial_operation",
+                        lambda user_id, kind: cleared.append((user_id, kind)))
+
+    class FakeClient:
+        def transfer(self, sender, receiver, asset, amount, reference):
+            raise cli.APIError("HTTP 401: session expired", status_code=401)
+
+    cli._submit_financial_operation(FakeClient(), 7, "transfer", payload, resuming=True)
+
+    assert saved == [(7, "transfer", payload)]
+    assert cleared == []
+
+
 
 
 # Verifies the interactive-only entry point rejects legacy direct-command arguments with the documented exit behavior.
