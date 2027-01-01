@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.core.security import require_verified_user
+from app.core.rate_limit import user_rate_limit
 from app.database.connection import get_db
 from app.models.user import User
 from app.models.account import Account
@@ -17,7 +18,7 @@ from app.schemas.account import AccountCreate, AccountResponse
 from app.services.account_service import create_account, get_account, get_user_accounts
 from app.services.ledger_service import get_account_balance
 
-router = APIRouter(prefix="/accounts", tags=["Accounts"])
+router = APIRouter(prefix="/accounts", tags=["Accounts"], dependencies=[Depends(user_rate_limit("accounts", 90))])
 
 
 @router.post("/", response_model=AccountResponse, status_code=status.HTTP_201_CREATED)
