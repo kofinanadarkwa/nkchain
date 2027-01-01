@@ -98,7 +98,7 @@ NKChain exposes one guided Rich dashboard. Start it with:
     python -m client.main
     nkchain
 
-New visitors can create a profile or sign in. The welcome menu also provides an **Existing account** submenu for password recovery and checking a submitted password-reset request. These recovery actions remain available without an active session. Unverified users receive a restricted account-status experience. Verified customers see customer operations; verified administrators receive additional administrative modules. The dashboard uses the shared HTTPX adapter, while FastAPI remains authoritative for identity, authorization, ownership and financial rules.
+New visitors can create a profile or sign in. The welcome menu also provides an **Account recovery** submenu for password recovery and checking a submitted password-reset request. These recovery actions remain available without an active session. Unverified users receive a restricted account-status experience. Verified customers see customer operations; verified administrators receive additional administrative modules. The dashboard uses the shared HTTPX adapter, while FastAPI remains authoritative for identity, authorization, ownership and financial rules.
 
 The client does not expose direct command groups or a headless environment-token mode. Interactive bearer tokens are stored through the operating-system credential manager using keyring. Logout revokes the token on the server and clears the local credential.
 
