@@ -15,7 +15,7 @@ This document describes the HTTP and CLI protections added by the security-harde
 
 - Every API route other than `/health` receives a PostgreSQL-backed per-IP quota, grouped by HTTP method and first route segment. The default is 600 requests per 15-minute bucket.
 - Authenticated account operations have an additional per-user quota (90 requests per 15 minutes).
-- Transfers and transaction history have an additional per-user quota (30 per 15 minutes).
+- Transfers and transaction history have an additional per-user quota (30 per 15 minutes); transaction reversals are limited to 10 per user per 15 minutes.\n- Account creation is limited to five per user per 15 minutes; system funding and asset registration are each limited to 10 per user per 15 minutes.
 - Administrative operations and asset/user administration have stricter per-user quotas.
 - Existing login, registration and recovery-specific limits remain in place. These are additional controls, not replacements for the global and per-user quotas.
 - Counters use HMAC-derived identifiers, PostgreSQL atomic upserts and fixed windows, so counters are shared across API workers. A 429 response includes Retry-After.
