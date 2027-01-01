@@ -88,7 +88,7 @@ def _seed_balanced_transaction(connection, status="COMPLETED"):
             VALUES ('LG-' || md5(random()::text), :status,
                     repeat('a', 64), now())
             RETURNING id
-        """)
+        """), {"status": status}
     ).scalar_one()
     connection.execute(
         text("""
