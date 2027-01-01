@@ -62,6 +62,10 @@ def test_api_create_user(client, db):
         "reset_phrase_confirmation": "a-private-recovery-phrase-with-words",
     }
 
+    from scripts.provision_admin import provision_admin
+    provision_admin(db, "bootstrap_admin_for_user_test", "bootstrap-password-123")
+    db.commit()
+
     response = client.post("/users/", json=payload)
 
     assert response.status_code == 201
@@ -96,6 +100,10 @@ def test_api_create_user_rejects_duplicate_username(client):
         "reset_phrase": "a-private-recovery-phrase-with-words",
         "reset_phrase_confirmation": "a-private-recovery-phrase-with-words",
     }
+
+    from scripts.provision_admin import provision_admin
+    provision_admin(db, "bootstrap_admin_for_duplicate_test", "bootstrap-password-123")
+    db.commit()
 
     first_response = client.post("/users/", json=payload)
 
