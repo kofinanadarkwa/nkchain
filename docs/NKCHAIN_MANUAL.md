@@ -270,7 +270,7 @@ The health endpoint is a simple application response; it is not a complete depen
 
 ### Registration
 
-Every new user must supply a password of at least 12 characters, a recovery phrase of at least 20 characters, and confirmation of the recovery phrase. Use a long, unique multi-word phrase. Store it somewhere private and durable. NKChain stores only a slow hash. Administrators cannot retrieve or reset the phrase.
+Every new user must supply a password of at least 12 characters, a recovery phrase of at least 20 characters, and confirmation of the recovery phrase. Existing users can enroll a phrase from Profile and security after confirming their current password; the update invalidates their existing sessions. Use a long, unique multi-word phrase. Store it somewhere private and durable. NKChain stores only a slow hash. Administrators cannot retrieve or reset the phrase.
 
 ### Requesting a reset
 
