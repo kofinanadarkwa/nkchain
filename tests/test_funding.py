@@ -126,6 +126,11 @@ def test_funding_retry_is_idempotent_and_changed_payload_conflicts(
 
     assert first.status_code == retry.status_code == 200
     assert first.json()["transaction_id"] == retry.json()["transaction_id"]
+    posted_transaction = db.query(LedgerTransaction).filter_by(
+        reference="admin-funding-001"
+    ).one()
+    assert posted_transaction.request_hash is not None
+    assert len(posted_transaction.request_hash) == 64
     assert get_account_balance(db, account.id, "DEMOUSD") == Decimal("100.00")
     assert db.query(AuditLog).filter_by(action="ACCOUNT_FUNDED").count() == 1
 
