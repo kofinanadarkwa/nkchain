@@ -123,3 +123,25 @@ The suite covers backend behavior, security and permissions, ledger and transfer
 - docs/architecture.md — current editable Mermaid system and interactive-flow diagrams.
 
 The editable diagrams in docs/architecture.md describe the current interactive-only architecture. Existing JPEGs in Diagram images/ are retained as historical visual references.
+
+
+## Password recovery and authentication protection
+
+New registrations must create and confirm a private recovery phrase of at least 20 characters. NKChain stores only a slow password hash of that phrase. Prefer a long, unique multi-word phrase and never share it with an administrator or include it in support messages.
+
+A recovery request is accepted only after the backend verifies the phrase. The requester receives a private random receipt; the administrator sees only the username, request ID, creation/expiry times and pending status. A verified administrator can approve or reject the request but cannot view the recovery phrase, receipt, password or reset token.
+
+After approval, the requester polls the request using the private receipt. NKChain creates and delivers a random one-time reset token once, stores only its SHA-256 hash, and gives it a five-minute lifetime. The password change consumes the token atomically and increments the user's token version, invalidating existing sessions.
+
+Recovery throttles:
+- One request per user every 30 minutes.
+- At most three requests per user in a rolling 24-hour period.
+- Five incorrect recovery-phrase attempts trigger a 30-minute phrase-verification cooldown.
+- Login locks after four consecutive incorrect passwords for 30 minutes.
+- Login is additionally limited to 10 attempts per client IP per fixed 15-minute window; recovery submissions are limited to five per client IP per fixed 15-minute window. IP keys are stored as hashes in PostgreSQL.
+
+A login lockout prevents authentication; it does not freeze the customer's ledger account. A locked customer can still receive eligible transfers. Existing authenticated sessions are not blocked merely because the user has a login lockout; a completed password reset invalidates all old sessions.
+
+Administrators no longer have a password-provisioning API or CLI action. The local deployment-operator scripts remain out-of-band break-glass tools and must be restricted to trusted server operators. The reset phrase and one-time reset token are never displayed in the administrator workflow.
+
+Apply the new migrations with alembic upgrade head. The recovery request receipt is shown only to the requester and should be kept private. If it is lost after the one-time token has been delivered, a new request must be submitted after the cooldown.
