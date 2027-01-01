@@ -223,7 +223,7 @@ def test_client_endpoints_are_present_in_backend_openapi():
         ("GET", "/admin/accounts"),
         ("POST", "/admin/funding"),
         ("POST", "/auth/recovery-requests"),
-        ("GET", "/auth/recovery-requests/{request_id}/status"),
+        ("POST", "/auth/recovery-requests/{request_id}/status"),
         ("POST", "/auth/password-reset"),
         ("GET", "/admin/password-reset-requests"),
         ("POST", "/admin/password-reset-requests/{request_id}/decision"),
