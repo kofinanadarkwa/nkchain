@@ -8,8 +8,6 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.orm import Session
-from sqlalchemy import delete
-from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from app.core.security import create_access_token, get_current_user, get_token_payload, hash_password, hash_identifier, verify_password
 from app.database.connection import get_db
@@ -19,6 +17,7 @@ from app.models.password_reset import PasswordResetRequest
 from app.models.audit import AuditLog
 from app.models.rate_limit import RateLimitBucket
 from app.services.user_service import create_user as create_user_service
+from app.core.rate_limit import enforce_ip_rate_limit
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 LOGIN_FAILURE_LIMIT = 4
@@ -91,27 +90,6 @@ def _aware(value):
     # SQLite may return naive timestamps in tests; PostgreSQL stores aware values.
     return value.replace(tzinfo=timezone.utc) if value and value.tzinfo is None else value
 
-def _enforce_ip_rate_limit(db: Session, request: Request, action: str, limit: int):
-    # Fixed 15-minute UTC windows and an atomic PostgreSQL upsert make this
-    # counter consistent across multiple API workers. Raw IPs are never stored.
-    now = datetime.now(timezone.utc)
-    window_minute = (now.minute // IP_WINDOW_MINUTES) * IP_WINDOW_MINUTES
-    window_start = now.replace(minute=window_minute, second=0, microsecond=0)
-    client_ip = request.client.host if request.client else "unknown-client"
-    key_hash = hash_identifier(f"{action}:{client_ip}")
-    # Keep only two days of coarse counters so the security table does not grow forever.
-    db.execute(delete(RateLimitBucket).where(RateLimitBucket.window_start < now - timedelta(days=2)))
-    statement = pg_insert(RateLimitBucket).values(
-        action=action, key_hash=key_hash, window_start=window_start, request_count=1
-    ).on_conflict_do_update(
-        index_elements=["action", "key_hash", "window_start"],
-        set_={"request_count": RateLimitBucket.request_count + 1},
-    ).returning(RateLimitBucket.request_count)
-    count = db.execute(statement).scalar_one()
-    db.commit()
-    if count > limit:
-        raise HTTPException(status_code=429, detail=f"Too many {action} attempts from this network. Try again after the 15-minute window.")
-
 def permissions_for(user: User) -> list[str]:
     permissions = ["profile:read"]
     if not user.is_verified:
@@ -125,7 +103,8 @@ def permissions_for(user: User) -> list[str]:
     return sorted(permissions)
 
 @router.post("/register", status_code=status.HTTP_201_CREATED)
-def register(payload: Registration, db: Session = Depends(get_db)):
+def register(payload: Registration, client_request: Request, db: Session = Depends(get_db)):
+    enforce_ip_rate_limit(db, client_request, "registration", 5)
     try:
         user = create_user_service(db, payload.username, payload.password,
                                    reset_phrase=payload.reset_phrase)
@@ -142,7 +121,7 @@ def register(payload: Registration, db: Session = Depends(get_db)):
 @router.post("/token", response_model=TokenResponse)
 @router.post("/login")
 def login(payload: Credentials, client_request: Request, db: Session = Depends(get_db)):
-    _enforce_ip_rate_limit(db, client_request, "login", LOGIN_IP_LIMIT)
+    enforce_ip_rate_limit(db, client_request, "login", LOGIN_IP_LIMIT)
     user = db.query(User).filter(User.username == payload.username.strip()).with_for_update().first()
     now = datetime.now(timezone.utc)
     if user is None:
@@ -178,7 +157,7 @@ def login(payload: Credentials, client_request: Request, db: Session = Depends(g
 
 @router.post("/recovery-requests", status_code=status.HTTP_202_ACCEPTED)
 def create_recovery_request(payload: RecoveryRequestCreate, client_request: Request, db: Session = Depends(get_db)):
-    _enforce_ip_rate_limit(db, client_request, "recovery", RECOVERY_IP_LIMIT)
+    enforce_ip_rate_limit(db, client_request, "recovery", RECOVERY_IP_LIMIT)
     now = datetime.now(timezone.utc)
     user = db.query(User).filter(User.username == payload.username.strip()).with_for_update().first()
     # Generic response for missing users and incorrect phrases avoids confirming account existence.
@@ -218,7 +197,7 @@ def create_recovery_request(payload: RecoveryRequestCreate, client_request: Requ
 def recovery_request_status(request_id: int, client_request: Request,
                             receipt: str = Query(min_length=32, max_length=256),
                             db: Session = Depends(get_db)):
-    _enforce_ip_rate_limit(db, client_request, "recovery-status", 10)
+    enforce_ip_rate_limit(db, client_request, "recovery-status", 10)
     request = (db.query(PasswordResetRequest).filter(PasswordResetRequest.id == request_id)
                .with_for_update().first())
     if request is None or not secrets.compare_digest(request.receipt_hash, _digest(receipt)):
@@ -243,7 +222,7 @@ def recovery_request_status(request_id: int, client_request: Request,
 
 @router.post("/password-reset")
 def reset_password(payload: PasswordChange, client_request: Request, db: Session = Depends(get_db)):
-    _enforce_ip_rate_limit(db, client_request, "password-reset", 5)
+    enforce_ip_rate_limit(db, client_request, "password-reset", 5)
     now = datetime.now(timezone.utc)
     request = (db.query(PasswordResetRequest)
                .filter(PasswordResetRequest.reset_token_hash == _digest(payload.reset_token))
@@ -268,7 +247,7 @@ def reset_password(payload: PasswordChange, client_request: Request, db: Session
 @router.put("/recovery-phrase")
 def update_recovery_phrase(payload: RecoveryPhraseUpdate, request: Request,
         user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    _enforce_ip_rate_limit(db, request, "recovery-phrase", RECOVERY_IP_LIMIT)
+    enforce_ip_rate_limit(db, request, "recovery-phrase", RECOVERY_IP_LIMIT)
     user = db.query(User).filter(User.id == user.id).with_for_update().one()
     if not verify_password(payload.current_password, user.password_hash):
         user.failed_login_attempts += 1
