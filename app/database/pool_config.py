@@ -77,6 +77,8 @@ def create_application_engine(database_url: str, environ=None):
     settings = get_database_pool_settings(environ)
     statement_timeout = settings.pop("statement_timeout_ms")
     lock_timeout = settings.pop("lock_timeout_ms")
+    if not database_url.startswith(("postgresql://", "postgresql+")):
+        raise ValueError("NKChain application database must use PostgreSQL.")
     return create_engine(
         database_url,
         pool_pre_ping=True,
