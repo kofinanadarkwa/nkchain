@@ -86,7 +86,7 @@ class LedgerEntry(Base):
     )
 
     debit: Mapped[Decimal] = mapped_column(
-        Numeric(38, 18),
+        Numeric(),
         default=Decimal("0"),
         nullable=False,
     )
