@@ -130,7 +130,7 @@ The editable diagrams in docs/architecture.md describe the current interactive-o
 
 ## Password recovery and authentication protection
 
-New registrations must create and confirm a private recovery phrase of at least 20 characters. Existing users can enroll or replace one from Profile and security after confirming their current password; this increments token_version and signs out their existing sessions. NKChain stores only a slow password hash of that phrase. Prefer a long, unique multi-word phrase and never share it with an administrator or include it in support messages.
+New registrations must create and confirm a private recovery phrase of at least 10 characters. Existing users can enroll or replace one from Profile and security after confirming their current password; this increments token_version and signs out their existing sessions. NKChain stores only a slow password hash of that phrase. Prefer a long, unique multi-word phrase and never share it with an administrator or include it in support messages.
 
 A recovery request is accepted only after the backend verifies the phrase. The requester receives a private random receipt; the administrator sees only the username, request ID, creation/expiry times and pending status. A verified administrator can approve or reject the request but cannot view the recovery phrase, receipt, password or reset token.
 
