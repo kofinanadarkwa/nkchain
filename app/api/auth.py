@@ -18,7 +18,7 @@ from app.models.password_reset import PasswordResetRequest
 from app.models.audit import AuditLog
 from app.models.rate_limit import RateLimitBucket
 from app.services.user_service import create_user as create_user_service
-from app.core.rate_limit import enforce_ip_rate_limit
+from app.core.rate_limit import enforce_ip_rate_limit, user_rate_limit
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 LOGIN_FAILURE_LIMIT = 4
@@ -245,7 +245,7 @@ def reset_password(payload: PasswordChange, client_request: Request, db: Session
     db.commit()
     return {"message": "Password changed. All previous sessions have been invalidated."}
 
-@router.put("/recovery-phrase")
+@router.put("/recovery-phrase", dependencies=[Depends(user_rate_limit("recovery_phrase", 5))])
 def update_recovery_phrase(payload: RecoveryPhraseUpdate, request: Request,
         user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     enforce_ip_rate_limit(db, request, "recovery-phrase", RECOVERY_IP_LIMIT)
@@ -265,16 +265,16 @@ def update_recovery_phrase(payload: RecoveryPhraseUpdate, request: Request,
     db.commit()
     return {"message": "Recovery phrase updated. Sign in again to continue."}
 
-@router.get("/me", response_model=ProfileResponse)
+@router.get("/me", response_model=ProfileResponse, dependencies=[Depends(user_rate_limit("profile", 90))])
 def current_profile(user: User = Depends(get_current_user)):
     return ProfileResponse(id=user.id, username=user.username, role=user.role,
                            is_verified=user.is_verified, is_admin=user.role == "ADMIN")
 
-@router.get("/permissions")
+@router.get("/permissions", dependencies=[Depends(user_rate_limit("permissions", 90))])
 def current_permissions(user: User = Depends(get_current_user)):
     return {"permissions": permissions_for(user)}
 
-@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(user_rate_limit("logout", 30))])
 def logout(payload: dict = Depends(get_token_payload), db: Session = Depends(get_db),
            _user: User = Depends(get_current_user)):
     expires = datetime.fromtimestamp(int(payload["exp"]), timezone.utc)
