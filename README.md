@@ -87,7 +87,7 @@ For a new, empty database, configure DATABASE_URL and run these steps in order:
     python -m scripts.provision_admin
     uvicorn app.main:app --reload
 
-The trusted operator provisions the initial verified administrator after migrations and before public customer registration is enabled. Both public registration endpoints reject customer creation until that administrator exists. The FastAPI lifespan initializes the reserved EXTERNAL_FUNDING system account after the schema exists.
+The trusted operator provisions the initial verified administrator after migrations and before public customer registration is enabled. Both public registration endpoints reject customer creation until that administrator exists. If the requested username already belongs to an account, the provisioning script explains that it will replace credentials and grant ADMIN privileges, then requires the operator to type 'yes' before proceeding. The FastAPI lifespan initializes the reserved EXTERNAL_FUNDING system account after the schema exists.
 
 API reference: http://127.0.0.1:8000/docs
 Health endpoint: http://127.0.0.1:8000/health
