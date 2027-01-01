@@ -6,6 +6,7 @@ import os
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.rate_limit import enforce_ip_rate_limit
+from app.core.security import hash_identifier
 from app.database.connection import SessionLocal
 from starlette.requests import Request
 from fastapi import HTTPException
@@ -93,7 +94,18 @@ class RequestBoundaryMiddleware:
         async def replay_receive() -> Message:
             return await replay()
 
-        await self.app(scope, replay_receive, send)
+        client_host = request.client.host if request.client else "unknown-client"
+        client_key = hash_identifier(client_host)[:16]
+        async def observed_send(message: Message) -> None:
+            if message["type"] == "http.response.start" and message.get("status") in {401, 403, 423, 429}:
+                logger.warning(
+                    "security.http_denied",
+                    extra={"path": scope.get("path"), "method": method,
+                           "status_code": message["status"], "client_key": client_key},
+                )
+            await send(message)
+
+        await self.app(scope, replay_receive, observed_send)
 
     @staticmethod
     async def _reject(send: Send, status_code: int, detail: str, headers: dict | None = None) -> None:
