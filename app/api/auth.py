@@ -52,6 +52,16 @@ class RecoveryRequestCreate(BaseModel):
     username: str = Field(min_length=3, max_length=50)
     reset_phrase: str = Field(min_length=1, max_length=256)
 
+class RecoveryPhraseUpdate(BaseModel):
+    current_password: str = Field(min_length=12, max_length=128)
+    reset_phrase: str = Field(min_length=20, max_length=256)
+    reset_phrase_confirmation: str = Field(min_length=20, max_length=256)
+    @model_validator(mode="after")
+    def phrases_match(self):
+        if self.reset_phrase != self.reset_phrase_confirmation:
+            raise ValueError("Recovery phrases do not match")
+        return self
+
 class PasswordChange(BaseModel):
     reset_token: str = Field(min_length=32, max_length=256)
     new_password: str = Field(min_length=12, max_length=128)
@@ -249,6 +259,18 @@ def reset_password(payload: PasswordChange, db: Session = Depends(get_db)):
                     target_type="USER", target_id=str(user.id), details={"request_id": request.id}))
     db.commit()
     return {"message": "Password changed. All previous sessions have been invalidated."}
+
+@router.put("/recovery-phrase")
+def update_recovery_phrase(payload: RecoveryPhraseUpdate,
+        user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if not verify_password(payload.current_password, user.password_hash):
+        raise HTTPException(status_code=401, detail="Current password is incorrect")
+    user.reset_phrase_hash = hash_password(payload.reset_phrase)
+    user.token_version += 1
+    db.add(AuditLog(actor_user_id=user.id, action="RECOVERY_PHRASE_CHANGED",
+        target_type="USER", target_id=str(user.id), details={}))
+    db.commit()
+    return {"message": "Recovery phrase updated. Sign in again to continue."}
 
 @router.get("/me", response_model=ProfileResponse)
 def current_profile(user: User = Depends(get_current_user)):
