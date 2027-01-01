@@ -13,7 +13,7 @@ _SERVICE = "nkchain-cli"
 _USERNAME = "current-session"
 _RECOVERY_USERNAME = "recovery-requests"
 _PENDING_OPERATION_PREFIX = "pending-financial-operation"
-_PENDING_OPERATION_TYPES = {"transfer", "funding"}
+_PENDING_OPERATION_TYPES = {"transfer", "funding", "reversal"}
 
 
 # Reads the current CLI bearer token from the operating-system credential manager. Returning None when the store is unavailable allows the CLI to fall back to the guest flow instead of reading plaintext token files.
