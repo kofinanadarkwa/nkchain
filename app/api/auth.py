@@ -213,8 +213,9 @@ def create_recovery_request(payload: RecoveryRequestCreate, db: Session = Depend
             "message": "Save this private receipt. Use it to check the administrator's decision."}
 
 @router.get("/recovery-requests/{request_id}/status")
-def recovery_request_status(request_id: int, receipt: str = Query(min_length=32, max_length=256),
-                            client_request: Request = None, db: Session = Depends(get_db)):
+def recovery_request_status(request_id: int, client_request: Request,
+                            receipt: str = Query(min_length=32, max_length=256),
+                            db: Session = Depends(get_db)):
     _enforce_ip_rate_limit(db, client_request, "recovery-status", 10)
     request = (db.query(PasswordResetRequest).filter(PasswordResetRequest.id == request_id)
                .with_for_update().first())
