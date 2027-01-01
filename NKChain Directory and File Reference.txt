@@ -489,3 +489,40 @@ IMPORTANT ARCHITECTURAL BOUNDARIES
   custody and external settlement integrations are not established by this code.
 - Test fixtures drop tables; TEST_DATABASE_URL must be isolated.
 - Diagram images were not changed in this documentation update.
+
+
+AUTHENTICATION RECOVERY ADDITIONS
+---------------------------------
+
+app/models/password_reset.py
+    Stores recovery-request state, receipt hashes, one-time reset-token hashes,
+    decision metadata and expiry/consumption timestamps.
+    Why it matters: separates recovery workflow state from user credentials and
+    the financial ledger; plaintext secrets are never stored.
+
+app/models/rate_limit.py
+    Stores fixed-window request counters keyed by a one-way hash of client IP.
+    Why it matters: PostgreSQL-backed counters are shared across API workers
+    without persisting raw client addresses.
+
+app/api/auth.py
+    Owns registration recovery-phrase validation, login lockout, phrase-based
+    recovery requests, private receipt polling, one-time token consumption and
+    recovery-phrase enrollment.
+    Why it matters: credential transitions remain at the HTTP/security
+    boundary and cannot be bypassed by the terminal client.
+
+migrations/versions/20270101_0005_password_recovery_and_login_lockout.py
+    Adds recovery phrase hashes, login and phrase-verification lockout state,
+    and password-reset request persistence.
+    Why it matters: existing databases evolve through explicit Alembic changes.
+
+migrations/versions/20270101_0006_ip_rate_limits.py
+    Adds persistent PostgreSQL IP rate-limit buckets.
+    Why it matters: limits are consistent across multiple API workers.
+
+tests/test_password_recovery.py
+    Covers phrase enrollment, recovery approval, private token delivery,
+    one-time consumption, per-user request limits, IP throttling and login
+    lockout.
+    Why it matters: security properties are executable regression checks.
