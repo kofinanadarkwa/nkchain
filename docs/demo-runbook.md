@@ -23,19 +23,30 @@ Create the empty `nkchain_demo` database using pgAdmin or your normal local
 PostgreSQL administration method. Configure the repository's private `.env`
 file with the database URLs and JWT secret. Do not commit `.env`.
 
-Install dependencies and apply migrations:
+Install dependencies and initialize the database:
 
 ```powershell
 cd C:\nkchain
 .venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 python -m pip install -e .
-alembic upgrade head
-alembic current
+python -m scripts.setup_fresh_environment
 ```
 
-The current migration should be reported as the single Alembic head. Do not
-use `Base.metadata.create_all()` to prepare the demo schema.
+The setup utility checks the Python version, required environment variables,
+PostgreSQL URLs, test-database separation, JWT secret and repository migration
+head. It requires the target database name to end in `_demo`, verifies the
+actual PostgreSQL database identity, and asks you to type the target name
+before continuing.
+
+If the target has no public tables, the utility runs `alembic upgrade head`
+and verifies all expected tables and the single current migration head. If
+the schema is already complete at the current head, it performs read-only
+verification and makes no changes. If the database is partially initialized,
+has an unexpected schema, or is not a demo database, it stops without running
+migrations. It never creates, drops, truncates or resets a database. Create the
+empty database first using pgAdmin or your normal PostgreSQL administration
+method. Do not use `Base.metadata.create_all()` to prepare the demo schema.
 
 ## 2. Provision the first administrator and start the application
 
@@ -44,7 +55,7 @@ operator utility, not public registration. Run it after the demo database and
 environment variables are configured:
 
 ```powershell
-python scripts/provision_admin.py
+python -m scripts.provision_admin
 ```
 
 Enter an administrator username and a password of at least 12 characters
@@ -302,8 +313,8 @@ For a concise source-code tour, open
 - [ ] The administrator verifies both users through User administration.
 - [ ] Each customer creates and lists their own account through the UI.
 - [ ] The administrator registers the active demo asset through the UI.
-- [ ] Alice's controlled opening balance is seeded using the documented
-      local-only helper.
+- [ ] Alice's controlled opening balance is funded through the administrator
+      UI using the documented unique reference.
 - [ ] A customer cannot view another customer's account.
 - [ ] A transfer creates two balanced postings.
 - [ ] An identical retry returns the same transaction ID.
@@ -313,7 +324,7 @@ For a concise source-code tour, open
 - [ ] A second independent reversal is rejected.
 - [ ] The reversal audit event identifies the administrator and transaction.
 
-## 12. PostgreSQL verification queries
+## 14. PostgreSQL verification queries
 
 Run these read-only queries using `psql` against the disposable demo
 database. They verify persisted ledger evidence independently of the API
@@ -427,7 +438,7 @@ mutating valuable data; the automated migration/integrity tests exercise
 the protection in an isolated database.
 
 
-## Demonstrate password recovery and authentication controls
+## 15. Demonstrate password recovery and authentication controls
 
 Use a disposable database and test users only. Do not use real passwords or recovery phrases in screenshots, terminal recordings or interview demonstrations.
 
