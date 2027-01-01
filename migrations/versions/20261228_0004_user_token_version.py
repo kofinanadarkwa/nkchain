@@ -20,9 +20,9 @@ depends_on = None
 
 # Adds token_version to existing user tables when it is missing, while remaining safe on fresh schemas where current metadata may already include it. This enables immediate invalidation of previously issued JWT sessions.
 def upgrade():
-    # Revision 0001 uses current model metadata to create missing tables on a
-    # fresh install. In that path token_version already exists; older existing
-    # installations may still need the column added here.
+    # Revision 0001 defines only the original foundational user columns.
+    # This revision adds token_version on both fresh and legacy installations
+    # when it is not already present.
     columns = {column["name"] for column in inspect(op.get_bind()).get_columns("users")}
     if "token_version" not in columns:
         op.add_column(
