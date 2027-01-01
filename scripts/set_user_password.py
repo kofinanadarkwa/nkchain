@@ -15,6 +15,8 @@ import os
 from app.core.security import hash_password
 from app.database.connection import SessionLocal
 from app.models.user import User
+from app.models.audit import AuditLog
+from app.services.auth_throttle import clear_user_failures
 from app.services.password_recovery_service import cancel_open_recovery_requests
 
 
@@ -25,8 +27,22 @@ def set_user_password(db, username: str, password: str) -> User:
     if user is None:
         raise ValueError("User not found; this command does not create accounts.")
     cancel_open_recovery_requests(db, user.id)
+    clear_user_failures(db, user.username)
+    # Clear legacy per-user counters as well as the current scoped buckets.
+    user.failed_login_attempts = 0
+    user.locked_until = None
+    user.recovery_phrase_failures = 0
+    user.recovery_phrase_locked_until = None
     user.password_hash = hash_password(password)
     user.token_version = (user.token_version or 0) + 1
+    db.add(AuditLog(
+        actor_user_id=None,
+        actor_source="TRUSTED_LOCAL_OPERATOR",
+        action="USER_PASSWORD_RESET_BY_OPERATOR",
+        target_type="USER",
+        target_id=str(user.id),
+        details={"sessions_invalidated": True, "open_recovery_requests_cancelled": True},
+    ))
     return user
 
 
