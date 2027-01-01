@@ -115,6 +115,17 @@ def create_legacy_schema(engine) -> None:
                 (31, 21, 11, 4, 0, 25),
                 (32, 21, 12, 4, 25, 0)
         """))
+        # The fixture uses explicit historical IDs; advance each SERIAL
+        # sequence so post-migration probes allocate collision-free IDs.
+        for table in (
+            "users", "accounts", "assets", "ledger_transactions", "ledger_entries"
+        ):
+            connection.execute(text(f"""
+                SELECT setval(
+                    pg_get_serial_sequence('{table}', 'id'),
+                    COALESCE((SELECT MAX(id) FROM {table}), 1)
+                )
+            """))
 
 
 # Configures Alembic against the isolated legacy test database and applies the migration chain. It tests the actual upgrade path rather than merely inspecting migration source.
