@@ -202,15 +202,15 @@ def _guest_then_dashboard():
             try:
                 if choice == "1":
                     phrase = Prompt.ask(
-                        "Create a private password reset phrase (at least 20 characters)",
+                        "Create a private password reset phrase (at least 10 characters)",
                         password=True,
                     )
                     phrase_confirm = Prompt.ask("Confirm password reset phrase", password=True)
                     if phrase != phrase_confirm:
                         console.print("[red]Recovery phrases do not match.[/red]")
                         continue
-                    if len(phrase) < 20:
-                        console.print("[red]Recovery phrase must contain at least 20 characters.[/red]")
+                    if len(phrase) < 10:
+                        console.print("[red]Recovery phrase must contain at least 10 characters.[/red]")
                         continue
                     api.register(username, password, phrase)
                     console.print("[green]Account created. Store your recovery phrase securely. Administrators cannot retrieve it.[/green]")
@@ -319,12 +319,12 @@ def _dashboard():
                     _show({"user":user,"permissions":permissions},"Profile and security")
                 elif action == "2":
                     current_password = Prompt.ask("Current password", password=True)
-                    phrase = Prompt.ask("New private recovery phrase (at least 20 characters)", password=True)
+                    phrase = Prompt.ask("New private recovery phrase (at least 10 characters)", password=True)
                     confirmation = Prompt.ask("Confirm recovery phrase", password=True)
                     if phrase != confirmation:
                         console.print("[red]Recovery phrases do not match.[/red]")
-                    elif len(phrase) < 20:
-                        console.print("[red]Recovery phrase must contain at least 20 characters.[/red]")
+                    elif len(phrase) < 10:
+                        console.print("[red]Recovery phrase must contain at least 10 characters.[/red]")
                     elif Confirm.ask("Save this recovery phrase and invalidate existing sessions?", default=False):
                         _show(api.update_recovery_phrase(current_password, phrase), "Recovery phrase")
                         clear_token()
