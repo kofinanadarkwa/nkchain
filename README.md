@@ -79,12 +79,13 @@ Keep .env private. Keep the JWT secret stable across restarts; rotating it inval
 
 NKChain uses Alembic for schema management. Application startup does not use create_all() to mutate a live database.
 
-For a new, empty database, configure DATABASE_URL and run:
+For a new, empty database, configure DATABASE_URL and run these steps in order:
 
     alembic upgrade head
+    python -m scripts.provision_admin
     uvicorn app.main:app --reload
 
-The FastAPI lifespan initializes the reserved EXTERNAL_FUNDING system account after the schema exists.
+The trusted operator provisions the initial verified administrator after migrations and before public customer registration is enabled. Both public registration endpoints reject customer creation until that administrator exists. The FastAPI lifespan initializes the reserved EXTERNAL_FUNDING system account after the schema exists.
 
 API reference: http://127.0.0.1:8000/docs
 Health endpoint: http://127.0.0.1:8000/health
@@ -98,7 +99,7 @@ NKChain exposes one guided Rich dashboard. Start it with:
     python -m client.main
     nkchain
 
-New visitors can choose **Create account**, which opens a submenu containing only **Create a normal user account** and **Back to welcome menu**, or sign in directly. Public self-registration always creates an unverified customer; it never grants an administrator role. The first administrator is created separately by a trusted server operator with `python -m scripts.provision_admin` after database configuration and migrations. The welcome menu also provides an **Account recovery** submenu for submitting a password-recovery request and checking its status; both actions remain available without an active session. Unverified customers receive a restricted pending-verification menu. Verified customers and administrators see permission-filtered dashboards with different operational access. The dashboard uses the shared HTTPX adapter, while FastAPI remains authoritative for identity, authorization, ownership and financial rules.
+New visitors can choose **Create account**, which opens a submenu containing only **Create a normal user account** and **Back to welcome menu**, or sign in directly. Customer registration is unavailable until a trusted server operator has provisioned the initial verified administrator with `python -m scripts.provision_admin` after database configuration and migrations. The backend enforces this bootstrap gate on both public registration endpoints, so bypassing the CLI does not bypass the setup order. Once enabled, public self-registration always creates an unverified customer; it never grants an administrator role. The welcome menu also provides an **Account recovery** submenu for submitting a password-recovery request and checking its status; both actions remain available without an active session. Unverified customers receive a restricted pending-verification menu. Verified customers and administrators see permission-filtered dashboards with different operational access. The dashboard uses the shared HTTPX adapter, while FastAPI remains authoritative for identity, authorization, ownership and financial rules.
 
 The client does not expose direct command groups or a headless environment-token mode. Interactive bearer tokens are stored through the operating-system credential manager using keyring. Logout revokes the token on the server and clears the local credential.
 
