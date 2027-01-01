@@ -63,3 +63,25 @@ def test_pool_recycle_minus_one_disables_connection_recycling():
     assert get_database_pool_settings({"DB_POOL_RECYCLE_SECONDS": "-1"})[
         "pool_recycle"
     ] == -1
+
+
+
+def test_application_engine_receives_validated_pool_settings():
+    from app.database.pool_config import create_application_engine
+
+    engine = create_application_engine(
+        "postgresql+psycopg2://user:password@localhost/nkchain",
+        {
+            "DB_POOL_SIZE": "3",
+            "DB_MAX_OVERFLOW": "1",
+            "DB_POOL_TIMEOUT": "7",
+            "DB_POOL_RECYCLE_SECONDS": "600",
+        },
+    )
+    try:
+        assert engine.pool.size() == 3
+        assert engine.pool._max_overflow == 1
+        assert engine.pool._timeout == 7
+        assert engine.pool._recycle == 600
+    finally:
+        engine.dispose()
