@@ -58,7 +58,13 @@ def get_asset_by_symbol(db: Session, symbol: str) -> Asset:
 
 # Resolves an asset and rejects it when inactive. New financial postings use this method so disabled assets cannot be used for new transfers.
 def get_active_asset(db: Session, symbol: str) -> Asset:
-    asset = get_asset_by_symbol(db, symbol)
+    # Hold a row lock until the posting transaction commits. Asset deactivation
+    # takes a conflicting lock, so the two operations serialize safely.
+    asset = db.scalar(
+        select(Asset).where(Asset.symbol == symbol.strip().upper()).with_for_update()
+    )
+    if asset is None:
+        raise ValueError(f"Asset '{symbol.strip().upper()}' is not registered.")
     if not asset.is_active:
         raise ValueError(f"Asset '{asset.symbol}' is inactive.")
     return asset
@@ -66,7 +72,14 @@ def get_active_asset(db: Session, symbol: str) -> Asset:
 
 # Changes an asset's activation flag and flushes the update without committing. The API can combine the state change with its audit event in one transaction.
 def set_asset_active(db: Session, symbol: str, is_active: bool) -> Asset:
-    asset = get_asset_by_symbol(db, symbol)
+    # Serialize registry changes with posting paths that hold a row lock while
+    # validating active state and writing their ledger entries.
+    normalized_symbol = symbol.strip().upper()
+    asset = db.scalar(
+        select(Asset).where(Asset.symbol == normalized_symbol).with_for_update()
+    )
+    if asset is None:
+        raise ValueError(f"Asset '{normalized_symbol}' is not registered.")
     asset.is_active = is_active
     db.flush()
     return asset

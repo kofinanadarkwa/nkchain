@@ -56,6 +56,10 @@ class LedgerEntry(Base):
         ),
 
         Index(
+            "ix_ledger_entries_transaction_id",
+            "transaction_id",
+        ),
+        Index(
             "ix_ledger_entries_account_asset",
             "account_id",
             "asset_id",
@@ -81,8 +85,11 @@ class LedgerEntry(Base):
         nullable=False,
     )
 
+    # The migration widens the physical column to unconstrained NUMERIC so a
+    # BEFORE INSERT trigger can reject precision beyond the asset scale before
+    # PostgreSQL typmod coercion. The trigger preserves the former 38,18 range.
     debit: Mapped[Decimal] = mapped_column(
-        Numeric(38, 18),
+        Numeric(),
         default=Decimal("0"),
         nullable=False,
     )

@@ -24,14 +24,27 @@ DATABASE_URL = os.getenv("LEGACY_TEST_DATABASE_URL")
 # Validates that the supplied database URL points to the explicitly named legacy migration test database. This guard is essential because the harness creates and upgrades schema objects.
 def require_dedicated_database(url: str) -> None:
     database = make_url(url).database or ""
-    if not database.endswith("nkchain_legacy_test"):
+    if not (
+        database.endswith("nkchain_legacy_test")
+        or database.endswith("nkchain_legacy_no_status_test")
+        or database.endswith("nkchain_legacy_invalid_status_test")
+    ):
         raise RuntimeError(
-            "Refusing to run: target database name must end with nkchain_legacy_test."
+            "Refusing to run: target database must be a dedicated NKChain legacy test database."
         )
 
 
 # Builds the historical pre-hardening database schema and representative legacy data. It gives the migration test a realistic starting point for verifying compatibility and data preservation.
-def create_legacy_schema(engine) -> None:
+def create_legacy_schema(
+    engine,
+    include_status_constraint: bool = True,
+    invalid_status: bool = False,
+) -> None:
+    status_constraint = (
+        ", CONSTRAINT check_transaction_status "
+        "CHECK (status IN ('PENDING', 'COMPLETED', 'FAILED'))"
+        if include_status_constraint else ""
+    )
     statements = [
         """CREATE TABLE users (
             id SERIAL PRIMARY KEY,
@@ -66,10 +79,9 @@ def create_legacy_schema(engine) -> None:
             id SERIAL PRIMARY KEY,
             reference VARCHAR(100) NOT NULL UNIQUE,
             status VARCHAR(20) NOT NULL,
-            created_at TIMESTAMPTZ NOT NULL,
-            CONSTRAINT check_transaction_status
-                CHECK (status IN ('PENDING', 'COMPLETED', 'FAILED'))
-        )""",
+            created_at TIMESTAMPTZ NOT NULL
+            {status_constraint}
+        )""".format(status_constraint=status_constraint),
         """CREATE TABLE ledger_entries (
             id SERIAL PRIMARY KEY,
             transaction_id INTEGER NOT NULL REFERENCES ledger_transactions(id),
@@ -103,11 +115,12 @@ def create_legacy_schema(engine) -> None:
             INSERT INTO assets (id, symbol, name, decimal_places, is_active)
             VALUES (4, 'USDT', 'Tether USD', 6, TRUE)
         """))
+        transaction_status = "SETTLED" if invalid_status else "COMPLETED"
         connection.execute(text("""
             INSERT INTO ledger_transactions (id, reference, status, created_at)
-            VALUES (21, 'LEGACY-MIGRATION-SMOKE', 'COMPLETED',
+            VALUES (21, 'LEGACY-MIGRATION-SMOKE', :status,
                     '2026-01-03T00:00:00Z')
-        """))
+        """), {"status": transaction_status})
         connection.execute(text("""
             INSERT INTO ledger_entries
                 (id, transaction_id, account_id, asset_id, debit, credit)
@@ -151,6 +164,13 @@ def verify_migration(engine) -> None:
     assert {"password_hash", "role", "is_verified", "token_version", "is_admin"} <= user_columns
     transaction_columns = {
         c["name"] for c in inspector.get_columns("ledger_transactions")
+    }
+    status_checks = {
+        item["name"] for item in inspector.get_check_constraints("ledger_transactions")
+    }
+    assert "check_transaction_status" in status_checks
+    assert "ix_ledger_entries_transaction_id" in {
+        item["name"] for item in inspector.get_indexes("ledger_entries")
     }
     assert {"request_hash", "reversal_of_id"} <= transaction_columns
 
@@ -234,7 +254,35 @@ def main() -> int:
     try:
         if inspect(engine).get_table_names():
             raise RuntimeError("Legacy migration test database must be empty.")
-        create_legacy_schema(engine)
+        include_status_constraint = os.getenv(
+            "LEGACY_TEST_WITH_STATUS_CONSTRAINT", "true"
+        ).strip().lower() in {"1", "true", "yes"}
+        invalid_status = os.getenv(
+            "LEGACY_TEST_INVALID_STATUS", "false"
+        ).strip().lower() in {"1", "true", "yes"}
+        create_legacy_schema(
+            engine,
+            include_status_constraint=include_status_constraint,
+            invalid_status=invalid_status,
+        )
+        if invalid_status:
+            try:
+                upgrade_database(DATABASE_URL)
+            except RuntimeError as exc:
+                if "invalid historical transaction statuses" not in str(exc):
+                    raise
+                with engine.connect() as connection:
+                    assert connection.execute(text(
+                        "SELECT status FROM ledger_transactions WHERE id = 21"
+                    )).scalar_one() == "SETTLED"
+                    assert "check_transaction_status" not in {
+                        item["name"] for item in inspect(engine).get_check_constraints(
+                            "ledger_transactions"
+                        )
+                    }
+                print("Invalid legacy status was rejected without changing historical data.")
+                return 0
+            raise AssertionError("Migration unexpectedly accepted an invalid historical status.")
         upgrade_database(DATABASE_URL)
         verify_migration(engine)
         print("Legacy database migration passed; seeded financial records survived.")

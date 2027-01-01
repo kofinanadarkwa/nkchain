@@ -38,8 +38,15 @@ class NKChainClient:
 
     # Sends an HTTP request, translates transport and backend failures into APIError, handles empty responses and parses JSON. This is the single place where HTTP behavior is normalized for all CLI operations.
     def request(self, method: str, path: str, **kwargs):
-        financial_write = method.upper() == "POST" and path in {"/transfers/", "/admin/funding"}
-        operation = "funding" if path == "/admin/funding" else "transfer"
+        financial_write = method.upper() == "POST" and (
+            path in {"/transfers/", "/admin/funding"}
+            or (path.startswith("/transfers/") and path.endswith("/reverse"))
+        )
+        operation = (
+            "funding" if path == "/admin/funding"
+            else "reversal" if path.startswith("/transfers/") and path.endswith("/reverse")
+            else "transfer"
+        )
         try:
             response = self.http.request(method, path, **kwargs)
         except httpx.TimeoutException as exc:

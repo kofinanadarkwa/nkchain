@@ -92,3 +92,52 @@ def test_get_recovery_receipt_surfaces_keyring_failure(monkeypatch):
         assert "credential store" in str(exc).lower()
     else:
         raise AssertionError("Credential-store failure was mistaken for a missing receipt.")
+
+
+
+def test_reversal_timeout_resumes_same_reference_without_second_reversal(monkeypatch):
+    pending = {}
+    committed_reversals = {}
+    calls = []
+
+    class FakeAPI:
+        def reverse_transaction(self, transaction_id, reference):
+            calls.append((transaction_id, reference))
+            if reference not in committed_reversals:
+                # Simulate the backend committing the reversal before the
+                # HTTP response is lost on the client side.
+                committed_reversals[reference] = {
+                    "transaction_id": 9001,
+                    "reference": reference,
+                    "reversal_of_id": transaction_id,
+                    "status": "COMPLETED",
+                }
+                raise cli.OutcomeUnknownError("response timed out after commit")
+            return committed_reversals[reference]
+
+    monkeypatch.setattr(
+        cli, "save_pending_financial_operation",
+        lambda user_id, kind, payload: pending.update({(user_id, kind): dict(payload)}),
+    )
+    monkeypatch.setattr(
+        cli, "clear_pending_financial_operation",
+        lambda user_id, kind: pending.pop((user_id, kind), None),
+    )
+    output = []
+    monkeypatch.setattr(cli.console, "print", lambda value: output.append(str(value)))
+
+    api = FakeAPI()
+    payload = {"transaction_id": 42, "reference": "REVERSAL-RETRY-001"}
+
+    assert cli._submit_financial_operation(api, 7, "reversal", payload) is None
+    assert pending[(7, "reversal")] == payload
+    assert len(committed_reversals) == 1
+
+    result = cli._submit_financial_operation(
+        api, 7, "reversal", pending[(7, "reversal")], resuming=True
+    )
+
+    assert result["transaction_id"] == 9001
+    assert calls == [(42, "REVERSAL-RETRY-001"), (42, "REVERSAL-RETRY-001")]
+    assert len(committed_reversals) == 1
+    assert (7, "reversal") not in pending

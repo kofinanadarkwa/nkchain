@@ -236,7 +236,7 @@ See [architecture.md](architecture.md) for the current system and interactive-fl
 
 ## 12. Database setup and migrations
 
-Configure DATABASE_URL and TEST_DATABASE_URL separately. The application SQLAlchemy engine reads `DB_POOL_SIZE` (default 10), `DB_MAX_OVERFLOW` (10), `DB_POOL_TIMEOUT` (10 seconds) and `DB_POOL_RECYCLE_SECONDS` (1800 seconds). Values must be integers; pool size and timeout must be positive, overflow must be non-negative, and recycle must be positive or `-1` to disable recycling. Invalid values stop application startup with a setting-specific error. These limits apply per application process, not across the whole deployment. Estimate maximum application connections as `worker_count × (pool_size + max_overflow)` and leave capacity for Alembic, operator scripts, monitoring and other clients. Tune the values to the PostgreSQL connection budget rather than copying defaults blindly. Run Alembic migrations explicitly:
+Configure DATABASE_URL and TEST_DATABASE_URL separately. The application SQLAlchemy engine reads `DB_POOL_SIZE` (default 10), `DB_MAX_OVERFLOW` (10), `DB_POOL_TIMEOUT` (10 seconds), `DB_POOL_RECYCLE_SECONDS` (1800 seconds), `DB_STATEMENT_TIMEOUT_MS` (8000 ms) and `DB_LOCK_TIMEOUT_MS` (3000 ms). Values must be integers; pool size, pool timeout and database timeouts must be positive, overflow must be non-negative, and recycle must be positive or `-1` to disable recycling. Invalid values stop application startup with a setting-specific error. PostgreSQL cancels a statement after the statement timeout and fails lock waits after the lock timeout. These are below the default 10-second CLI HTTP timeout to leave time for API handling; they do not replace the HTTP timeout. A timeout aborts the current PostgreSQL transaction and the request dependency rolls it back. NKChain does not automatically retry database timeouts; an uncertain client outcome must be resolved using the same original idempotency reference. These limits apply per application process, not across the whole deployment. Estimate maximum application connections as `worker_count × (pool_size + max_overflow)` and leave capacity for Alembic, operator scripts, monitoring and other clients. Tune the values to the PostgreSQL connection budget rather than copying defaults blindly. Run Alembic migrations explicitly:
 
     alembic upgrade head
 
@@ -250,6 +250,7 @@ Current migration chain:
 - 20270101_0007_auth_attempt_throttling: adds persistent escalating authentication delays scoped by action, normalized username and source IP.
 - 20270101_0008_operator_audit_and_throttle_cleanup: adds username-scoped throttle digests for complete operator cleanup and supports audit events attributed to trusted local operators.
 - 20270101_0009_ledger_database_guards: protects transaction headers and both ledger tables from destructive mutation, and enforces completed-transaction completeness and per-asset balancing with deferred PostgreSQL constraint triggers.
+- 20270101_0010_ledger_status_precision_and_index: rejects entries on PENDING/FAILED transactions, enforces per-asset decimal precision in PostgreSQL, ensures the legacy transaction-status check exists, widens the numeric columns without changing stored values so PostgreSQL can inspect incoming scale before coercion, enforces the original NUMERIC(38,18) range, and indexes ledger_entries.transaction_id.
 
 The initial revision supports a fresh schema and selected existing-schema alignment; it is not a guarantee that every historical database layout can be migrated automatically. Read the database migration runbook before upgrading an existing deployment.
 
@@ -330,14 +331,15 @@ The user may poll the request while the administrator reviews it by sending `POS
 
 Pending requests expire 24 hours after submission. An administrator's approval remains valid for 15 minutes from the decision; after that, the request expires and cannot issue another reset token. During that window, the user polls using the receipt. Each poll rotates the random, single-use reset token, invalidating any previously delivered token; only the latest token is valid. It expires five minutes after delivery. The CLI stores the receipt in the OS credential manager where available, so the user can resume polling later. Enter and confirm the new password immediately. A successful password change consumes its own request and cancels all other pending or approved requests for that user. Changing the recovery phrase also cancels all open recovery requests. These rules apply to trusted operator password-provisioning scripts as well. Successful reset invalidates all existing sessions and clears login lockout state.
 
-If the token response is lost or the five-minute token expires, poll again with the same receipt to rotate and retrieve a fresh token. If the receipt itself is lost, submit another recovery request after the 30-minute cooldown. Losing both the password and recovery phrase requires a separately verified operational recovery process; the administrator cannot bypass phrase verification through the normal API.
+If the token response is lost or the five-minute token expires, poll again with the same receipt to rotate and retrieve a fresh token. If the receipt itself is lost, submit another recovery request after the 30-minute request-submission cooldown. Losing both the password and recovery phrase requires a separately verified operational recovery process; the administrator cannot bypass phrase verification through the normal API.
 
 ### Recovery and login limits
 
 - One recovery request per user every 30 minutes.
 - Three recovery requests maximum per user in any rolling 24-hour period.
-- Five incorrect recovery phrase attempts cause a 30-minute phrase-verification cooldown.
-- Four consecutive incorrect login passwords lock login for 30 minutes.
+- Login password failures, recovery-phrase verification failures and recovery-phrase-change password failures use independent escalating delays scoped to action, normalized username and source IP. The delay after consecutive failures is 0, 2, 5, 15, 30, 60, 120 and then 300 seconds maximum; subsequent failures remain capped at 300 seconds until a successful check resets that action/username/IP bucket.
+- A successful login clears the login throttle bucket for that source IP. Attempts from another IP have a separate bucket and do not inherit the first IP's delay.
+- The older account-wide lockout columns remain in the database for historical schema and operator-script compatibility; they do not control current login or recovery throttling.
 - Per client IP, login and recovery-status polling allow 10 requests; registration, recovery submission, recovery-phrase enrollment and password-reset attempts allow five requests per fixed 15-minute window.
 
 These are backend controls, not CLI-only checks. A lockout affects login only: it does not freeze the ledger account, block outgoing activity from an already-authorized session, or prevent eligible incoming transfers. A successful password reset increments the token version and invalidates all prior sessions.
