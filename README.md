@@ -44,7 +44,7 @@ Administrator identity is separate from ledger ownership: a verified administrat
 - A transfer reference is bound to a normalized request fingerprint.
 - The API independently enforces identity, verification, role and ownership.
 - Trusted local operator credential maintenance and completed password recovery increment token_version, clear the affected user's authentication-throttle buckets and legacy lockout counters, and invalidate older JWTs. Operator credential changes are written to the administrative audit log.
-- Authentication failures use escalating username-and-source-IP throttles rather than account-wide lockouts, preventing remote denial of login to a victim account.
+- Authentication failures use escalating action/username/source-IP delays (0, 2, 5, 15, 30, 60, 120, then 300 seconds maximum), rather than account-wide lockouts. Successful checks clear the matching bucket; separate source IPs have independent buckets.
 - Administrative audit records are separate from financial ledger entries.
 
 See Invariants.txt and docs/NKCHAIN_MANUAL.md for the detailed design.
@@ -72,6 +72,7 @@ Configure .env with:
 - NKCHAIN_API_URL: optional CLI API base URL; defaults to http://127.0.0.1:8000.
 - NKCHAIN_TIMEOUT: optional HTTP timeout; defaults to 10 seconds.
 - DB_POOL_SIZE, DB_MAX_OVERFLOW, DB_POOL_TIMEOUT and DB_POOL_RECYCLE_SECONDS: validated SQLAlchemy application-pool controls; defaults are 10, 10, 10 seconds and 1800 seconds respectively.
+- DB_STATEMENT_TIMEOUT_MS and DB_LOCK_TIMEOUT_MS: PostgreSQL statement and lock-wait ceilings; defaults are 8000 ms and 3000 ms. Both are below the default 10-second CLI HTTP timeout. PostgreSQL timeout errors abort the transaction; the request dependency rolls it back. No automatic database retry is performed.
 
 Generate a secret with:
 
