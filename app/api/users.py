@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.core.security import require_verified_admin
+from app.core.rate_limit import user_rate_limit
 from app.database.connection import get_db
 from app.models.user import User
 from app.models.audit import AuditLog
@@ -35,11 +36,11 @@ def create_user_endpoint(user_data: UserCreate, request: Request, db: Session = 
         db.rollback()
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-@router.get("/", response_model=list[UserResponse])
+@router.get("/", response_model=list[UserResponse], dependencies=[Depends(user_rate_limit("user_admin", 30))])
 def list_users(db: Session = Depends(get_db), admin: User = Depends(require_verified_admin)):
     return get_users(db=db)
 
-@router.patch("/{user_id}/verification", response_model=UserResponse)
+@router.patch("/{user_id}/verification", response_model=UserResponse, dependencies=[Depends(user_rate_limit("user_admin", 20))])
 def update_verification(user_id: int, payload: VerificationUpdate,
                         db: Session = Depends(get_db),
                         admin: User = Depends(require_verified_admin)):
