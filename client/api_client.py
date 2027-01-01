@@ -13,6 +13,10 @@ from client.config import API_BASE_URL, REQUEST_TIMEOUT
 class APIError(Exception):
     """A translated backend or transport error safe to show in the terminal."""
 
+    def __init__(self, message: str, status_code: int | None = None):
+        super().__init__(message)
+        self.status_code = status_code
+
 
 class OutcomeUnknownError(APIError):
     """A financial write may have committed even though its response was lost."""
@@ -63,7 +67,7 @@ class NKChainClient:
                     f"The {operation} request returned HTTP {response.status_code}; "
                     "its outcome is unknown. Retry only with the original reference and exact same payload."
                 )
-            raise APIError(f"HTTP {response.status_code}: {detail}")
+            raise APIError(f"HTTP {response.status_code}: {detail}", status_code=response.status_code)
         if response.status_code == 204 or not response.content:
             return None
         try:
