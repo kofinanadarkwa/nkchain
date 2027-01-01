@@ -27,6 +27,7 @@ The migration chain currently includes:
 - 20270101_0007: persistent escalating authentication throttles.
 - 20270101_0008: username-scoped throttle cleanup and trusted local operator audit attribution.
 - 20270101_0009: transaction-header immutability, ledger TRUNCATE protection and deferred per-asset balancing enforcement.
+- 20270101_0010: status/entry consistency, missing transaction-status check constraint, asset-specific debit/credit precision and a transaction_id lookup index. It widens the physical numeric columns to unconstrained NUMERIC without rewriting values so PostgreSQL can inspect input scale before coercion; its trigger preserves the previous NUMERIC(38,18) range and applies asset decimal_places.
 
 Some downgrade functions intentionally retain security/audit data. Revision
 20261227_0001 removes the ledger-entry append-only trigger, and 20270101_0009 removes transaction immutability, TRUNCATE and per-asset balancing controls on downgrade. A downgrade therefore weakens financial controls and is not a routine rollback.
@@ -50,13 +51,16 @@ Some downgrade functions intentionally retain security/audit data. Revision
    If the database is not at the expected starting revision, stop and review
    migration history before proceeding.
 
-7. Before applying revision 20270101_0009, confirm the historical ledger is
-   internally consistent. The migration performs a read-only preflight and
-   refuses to install the new guards if a COMPLETED transaction has no
-   entries or any transaction's entries fail per-asset debit/credit equality.
-   It reports sample transaction IDs for reconciliation. Do not bypass this
-   check by disabling triggers or editing/deleting ledger history; investigate
-   the affected records and use an approved, auditable remediation plan.
+7. Before applying revisions 20270101_0009 and 20270101_0010, confirm the
+   historical ledger is internally consistent. Revision 0009 performs a
+   read-only preflight for completed transactions without entries and
+   per-asset imbalances. Revision 0010 additionally checks transaction status
+   vocabulary, rejects historical PENDING/FAILED transactions with entries,
+   and checks existing ledger values against each asset's decimal_places.
+   It refuses to install the guards when reconciliation is required and
+   reports sample IDs. Do not bypass these checks by disabling triggers or
+   editing/deleting ledger history; investigate the affected records and use
+   an approved, auditable remediation plan.
 
 ## 3. Create and validate a pre-migration backup
 
@@ -124,7 +128,9 @@ Validate at minimum:
 - password_reset_requests and rate_limit_buckets exist.
 - request_hash and reversal_of_id columns and the unique reversal constraint
   exist on ledger_transactions.
-- The ledger-entry append-only trigger rejects UPDATE and DELETE; transaction headers reject UPDATE and DELETE; both ledger tables reject TRUNCATE. Deferred database constraints reject completed transactions without entries and any transaction whose entries do not balance independently by asset.
+- The ledger-entry append-only trigger rejects UPDATE and DELETE; transaction headers reject UPDATE and DELETE; both ledger tables reject TRUNCATE. Deferred database constraints reject completed transactions without entries, PENDING/FAILED transactions with entries, and any transaction whose entries do not balance independently by asset.
+- PostgreSQL rejects debit or credit precision beyond the referenced asset's decimal_places and enforces the former NUMERIC(38,18) maximum range. The physical NUMERIC columns are widened to unconstrained NUMERIC solely so a BEFORE INSERT trigger can inspect fractional digits before PostgreSQL typmod rounding; existing stored values are not rewritten.
+- `ix_ledger_entries_transaction_id` exists after both fresh installation and legacy upgrade.
 - Authentication and representative authorized/unauthorized API operations
   behave as expected.
 
