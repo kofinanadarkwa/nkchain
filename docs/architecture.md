@@ -16,6 +16,8 @@ sequenceDiagram
     Operator->>DB: Configure database and apply Alembic migrations
     Operator->>Script: Provision initial administrator
     Script->>DB: Create verified ADMIN identity
+    Operator->>API: Start application after provisioning
+    API->>DB: Initialize separate EXTERNAL_FUNDING SYSTEM account
     Note over API,DB: Customer registration remains closed until a verified ADMIN exists
     Customer->>API: POST /auth/register or POST /users/
     API->>DB: Check for verified ADMIN
@@ -25,8 +27,6 @@ sequenceDiagram
     else No verified administrator
         API-->>Customer: 403 Forbidden
     end
-    Operator->>API: Start application after provisioning
-    API->>DB: Initialize separate EXTERNAL_FUNDING SYSTEM account
 ```
 
 The initial administrator is the first human identity on a fresh deployment. The `EXTERNAL_FUNDING` account is a separate system-owned ledger account, initialized by application startup; it is not a user and cannot sign in.
