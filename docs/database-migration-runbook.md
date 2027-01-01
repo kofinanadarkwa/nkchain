@@ -50,6 +50,14 @@ Some downgrade functions intentionally retain security/audit data. Revision
    If the database is not at the expected starting revision, stop and review
    migration history before proceeding.
 
+7. Before applying revision 20270101_0009, confirm the historical ledger is
+   internally consistent. The migration performs a read-only preflight and
+   refuses to install the new guards if a COMPLETED transaction has no
+   entries or any transaction's entries fail per-asset debit/credit equality.
+   It reports sample transaction IDs for reconciliation. Do not bypass this
+   check by disabling triggers or editing/deleting ledger history; investigate
+   the affected records and use an approved, auditable remediation plan.
+
 ## 3. Create and validate a pre-migration backup
 
 Set DATABASE_URL through the deployment secret manager or a protected
