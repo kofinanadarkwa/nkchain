@@ -24,8 +24,8 @@ def upgrade():
     inspector = inspect(bind)
     tables = set(inspector.get_table_names())
 
-    # Revision 0001 creates missing tables from current metadata on a fresh
-    # install. Introspection makes this revision safe in both upgrade paths.
+    # Revision 0001 owns only the five foundational tables. This revision
+    # creates audit and session tables on both fresh and legacy installations.
     if "audit_logs" not in tables:
         op.create_table(
             "audit_logs",
