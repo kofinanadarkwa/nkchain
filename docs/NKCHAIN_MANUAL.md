@@ -121,7 +121,7 @@ Database constraints ensure each entry has non-negative values and exactly one p
 
 A verified administrator can inspect eligible USER accounts through `GET /admin/accounts` and initiate customer-account funding through the interactive **System funding** menu. The UI displays account IDs with usernames, then submits a request to `POST /admin/funding`; the API independently requires a verified administrator and accepts only USER accounts. The service routes the operation through the existing `fund_account()` ledger mechanism: the customer receives a debit and the reserved `EXTERNAL_FUNDING` system account receives the matching credit. Both postings balance per asset and commit atomically with an `ACCOUNT_FUNDED` audit event identifying the administrator, customer account, amount, asset, reference and transaction ID.
 
-Funding references are fingerprint-bound to the account, asset and amount and protected by a transaction-scoped PostgreSQL advisory lock. An identical retry returns the original transaction; reusing the reference with a changed payload returns HTTP 409. New funding requires an active registered asset and valid configured precision. This is an internal ledger funding mechanism, not an external bank, blockchain or custody-provider integration.
+Funding references are fingerprint-bound to the account, asset and amount and protected by a transaction-scoped PostgreSQL advisory lock. An identical retry returns the original transaction; reusing the reference with a changed payload returns HTTP 409. The interactive CLI saves the exact funding payload and reference in the OS credential manager before sending it. If the response is lost, the System funding menu offers only a retry of that same payload until the outcome is confirmed; it does not generate a replacement reference. New funding requires an active registered asset and valid configured precision. This is an internal ledger funding mechanism, not an external bank, blockchain or custody-provider integration.
 
 ## 7. Transfer execution, retries and concurrency
 
@@ -132,7 +132,7 @@ The transfer service normalizes the business payload and computes a SHA-256 requ
 - First request: validate and post the transfer; persist its fingerprint.
 - Retry with the same reference and equivalent normalized payload: return the existing transaction.
 - Reuse with a different payload: reject it as an idempotency conflict.
-- Lost response/timeout: query or retry using the original reference and payload.
+- Lost response/timeout: the interactive CLI has already saved the exact request and reference in the OS credential manager before submission. It marks the result as unresolved and offers a retry of that same payload or a lookup by the original reference. It blocks starting another transfer of that type until the pending operation is resolved. This survives CLI restarts and prevents the UI from silently generating a new reference.
 
 The unique reference constraint remains a final safeguard.
 
