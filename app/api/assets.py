@@ -70,7 +70,7 @@ def _change_status(symbol: str, active: bool, db: Session, admin: User):
 
 @router.patch("/{symbol}/status", response_model=AssetResponse, dependencies=[Depends(user_rate_limit("asset_admin", 20))])
 # Applies the requested active state through the shared status workflow. Reusing one path prevents the generic status route from bypassing audit or transaction handling.
-def update_asset_status(symbol: str, payload: AssetStatusUpdate,
+def update_asset_status(payload: AssetStatusUpdate, symbol: str = Path(min_length=1, max_length=20),
                         db: Session = Depends(get_db),
                         admin: User = Depends(require_verified_admin)):
     return _change_status(symbol, payload.is_active, db, admin)
@@ -78,13 +78,13 @@ def update_asset_status(symbol: str, payload: AssetStatusUpdate,
 
 @router.patch("/{symbol}/activate", response_model=AssetResponse, dependencies=[Depends(user_rate_limit("asset_admin", 20))])
 # Enables an existing asset through the shared audited status workflow. This makes the asset available for new operations without duplicating lifecycle logic.
-def activate_asset(symbol: str, db: Session = Depends(get_db),
+def activate_asset(symbol: str = Path(min_length=1, max_length=20), db: Session = Depends(get_db),
                    admin: User = Depends(require_verified_admin)):
     return _change_status(symbol, True, db, admin)
 
 
 @router.patch("/{symbol}/deactivate", response_model=AssetResponse, dependencies=[Depends(user_rate_limit("asset_admin", 20))])
 # Disables an asset through the shared audited status workflow. Historical ledger entries remain readable while new use can be blocked.
-def deactivate_asset(symbol: str, db: Session = Depends(get_db),
+def deactivate_asset(symbol: str = Path(min_length=1, max_length=20), db: Session = Depends(get_db),
                      admin: User = Depends(require_verified_admin)):
     return _change_status(symbol, False, db, admin)
