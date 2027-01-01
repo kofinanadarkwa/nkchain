@@ -29,6 +29,7 @@ from sqlalchemy.orm import Session
 from app.models.account import Account
 from app.models.asset import Asset
 from app.models.ledger.entry import LedgerEntry
+from app.core.transaction_reference import normalize_transaction_reference
 from app.models.ledger.transaction import (
     LedgerTransaction,
     TransactionStatus,
@@ -81,10 +82,7 @@ def create_transfer(
     """
 
     # The reference is the durable audit and retry key, so it must be valid before any posting begins.
-    if not reference or not reference.strip():
-        raise ValueError("Transaction reference cannot be empty")
-
-    reference = reference.strip()
+    reference = normalize_transaction_reference(reference, "Transaction")
 
     # Self-transfers create offsetting rows without an economic movement and complicate reconciliation.
     if sender_account_id == receiver_account_id:
@@ -192,11 +190,7 @@ def reverse_transaction(
     hold the amount being removed. This prevents a reversal from silently
     creating a negative customer balance.
     """
-    if not reference or not reference.strip():
-        raise ValueError("Reversal reference cannot be empty")
-    reference = reference.strip()
-    if len(reference) > 100:
-        raise ValueError("Reversal reference cannot exceed 100 characters")
+    reference = normalize_transaction_reference(reference, "Reversal")
 
     original = (
         db.query(LedgerTransaction)
@@ -344,10 +338,7 @@ def fund_account(
     """
 
     # Funding references must remain unique audit keys so the same external event cannot be posted twice.
-    if not reference or not reference.strip():
-        raise ValueError("Transaction reference cannot be empty")
-
-    reference = reference.strip()
+    reference = normalize_transaction_reference(reference, "Funding")
 
     # Funding must obey the same active-asset and precision rules as customer transfers.
     registered_asset = get_active_asset(db, asset)
