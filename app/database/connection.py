@@ -17,8 +17,9 @@ import os
 
 from dotenv import load_dotenv
 
-from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
+
+from app.database.pool_config import create_application_engine
 
 
 # Load DATABASE_URL from the environment configuration.
@@ -32,10 +33,7 @@ if not DATABASE_URL:
 
 # The engine manages database connectivity and connection pooling.
 # Pre-ping helps detect stale connections before they are used.
-engine = create_engine(
-    DATABASE_URL,
-    pool_pre_ping=True,
-)
+engine = create_application_engine(DATABASE_URL)
 
 
 class Base(DeclarativeBase):
