@@ -8,6 +8,8 @@
 from collections.abc import Mapping
 import os
 
+from sqlalchemy import create_engine
+
 
 _DEFAULTS = {
     "DB_POOL_SIZE": 10,
@@ -60,3 +62,13 @@ def get_database_pool_settings(
         "pool_timeout": values["DB_POOL_TIMEOUT"],
         "pool_recycle": values["DB_POOL_RECYCLE_SECONDS"],
     }
+
+
+
+def create_application_engine(database_url: str, environ=None):
+    """Create the bounded application engine using validated pool settings."""
+    return create_engine(
+        database_url,
+        pool_pre_ping=True,
+        **get_database_pool_settings(environ),
+    )
