@@ -330,7 +330,7 @@ Run these read-only queries using `psql` against the disposable demo
 database. They verify persisted ledger evidence independently of the API
 response. Replace the IDs if your database is not a freshly initialized demo.
 
-### 12.1 Account balances derived from ledger entries
+### 14.1 Account balances derived from ledger entries
 
 ```sql
 SELECT a.id AS account_id,
@@ -351,7 +351,7 @@ ORDER BY a.id, asset.symbol;
 Expected after the reversal: Alice has 100.00 ADMINTEST and Bob has 0.00.
 The balance is an aggregate of ledger entries, not a stored account field.
 
-### 12.2 Verify each transaction balances per asset
+### 14.2 Verify each transaction balances per asset
 
 ```sql
 SELECT tx.id,
@@ -373,7 +373,7 @@ ORDER BY tx.id, asset.symbol;
 Expected: `is_balanced = true` for every returned transaction/asset pair.
 Never sum different assets together when checking double-entry equality.
 
-### 12.3 Verify reversal lineage and audit attribution
+### 14.3 Verify reversal lineage and audit attribution
 
 ```sql
 SELECT original.id AS original_id,
@@ -423,7 +423,7 @@ ORDER BY audit.created_at DESC;
 Expected: one row identifying the administrator, Alice's account, asset,
 amount, funding reference and transaction ID.
 
-### 12.4 Verify the append-only trigger exists
+### 14.4 Verify the append-only trigger exists
 
 ```sql
 SELECT trigger_name, event_manipulation, action_timing
