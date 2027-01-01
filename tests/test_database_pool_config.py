@@ -22,13 +22,15 @@ def test_pool_settings_read_all_environment_overrides():
         "DB_MAX_OVERFLOW": "2",
         "DB_POOL_TIMEOUT": "25",
         "DB_POOL_RECYCLE_SECONDS": "900",
+        "DB_STATEMENT_TIMEOUT_MS": "4500",
+        "DB_LOCK_TIMEOUT_MS": "1200",
     }) == {
         "pool_size": 4,
         "max_overflow": 2,
         "pool_timeout": 25,
         "pool_recycle": 900,
-        "statement_timeout_ms": 8000,
-        "lock_timeout_ms": 3000,
+        "statement_timeout_ms": 4500,
+        "lock_timeout_ms": 1200,
     }
 
 
