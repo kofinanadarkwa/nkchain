@@ -7,8 +7,8 @@ from app.core.security import hash_password
 from app.models.user import User
 
 def create_user(db: Session, username: str, password: str, *, reset_phrase: str | None = None) -> User:
-    if reset_phrase is not None and len(reset_phrase) < 20:
-        raise ValueError("Recovery phrase must contain at least 20 characters")
+    if reset_phrase is not None and len(reset_phrase) < 10:
+        raise ValueError("Recovery phrase must contain at least 10 characters")
     user = User(username=username.strip(), password_hash=hash_password(password),
                 reset_phrase_hash=hash_password(reset_phrase) if reset_phrase is not None else None)
     db.add(user)
