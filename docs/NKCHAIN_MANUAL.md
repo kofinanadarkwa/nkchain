@@ -70,7 +70,7 @@ For each authenticated request:
 2. The token jti is checked against server-side revoked tokens.
 3. The subject is resolved to the current user row.
 4. Token version is compared with the database value.
-5. Protected routes require a verified user; administrator routes additionally require role ADMIN.
+5. Routes that expose customer or administrator operations require a verified user; administrator routes additionally require role ADMIN. Profile and permission endpoints remain available to unverified users.
 
 A role claim embedded in a JWT is not sufficient by itself to authorize a request. Current database state controls verification and role checks.
 
