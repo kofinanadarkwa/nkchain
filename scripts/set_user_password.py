@@ -1,6 +1,6 @@
 # NKCHAIN FILE SUMMARY
 # Purpose: Trusted local password provisioning utility.
-# Why this file matters: supports credential recovery for an existing user without changing role or verification privileges.
+# Why this file matters: trusted credential recovery invalidates sessions, clears every scoped authentication throttle for the user, cancels open recovery requests and records an operator audit event.
 # Keep this module within its layer; cross-layer policy belongs at the owning boundary.
 
 """Set credentials for an existing customer using a trusted local operator session.
