@@ -3,7 +3,7 @@
 # Why this file matters: privileged actions are server-authorized and auditable; admins receive recovery metadata only, never recovery secrets.
 """Verified-administrator operational endpoints."""
 from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from pydantic import BaseModel
 from app.schemas.base import StrictRequestModel
 from sqlalchemy.orm import Session
@@ -72,7 +72,7 @@ def list_password_reset_requests(limit: int = Query(default=100, ge=1, le=500),
             for r, username in rows]
 
 @router.post("/password-reset-requests/{request_id}/decision")
-def decide_password_reset(request_id: int, payload: RecoveryDecision,
+def decide_password_reset(payload: RecoveryDecision, request_id: int = Path(gt=0),
         db: Session = Depends(get_db), admin: User = Depends(require_verified_admin)):
     request = (db.query(PasswordResetRequest).filter(PasswordResetRequest.id == request_id)
                .with_for_update().first())
