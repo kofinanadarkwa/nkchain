@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from app.core.security import hash_password
 from app.database.connection import SessionLocal
 from app.models.user import User
+from app.services.password_recovery_service import cancel_open_recovery_requests
 
 
 # Creates or elevates the selected user to a verified administrator, hashes the supplied password and increments token_version so existing sessions become invalid. This trusted local path avoids exposing privilege elevation through public registration.
@@ -27,6 +28,7 @@ def provision_admin(db: Session, username: str, password: str) -> User:
     if user is None:
         user = User(username=username)
         db.add(user)
+    cancel_open_recovery_requests(db, user.id)
     user.password_hash = hash_password(password)
     user.role = "ADMIN"
     user.is_verified = True
