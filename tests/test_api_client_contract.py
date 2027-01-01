@@ -73,7 +73,7 @@ def client_factory():
         ("fund_user_account", "POST", "/admin/funding",
          {"json": {"account_id": 17, "asset": "USDC", "amount": "25.00", "reference": "fund-17"}}),
         ("request_password_recovery", "POST", "/auth/recovery-requests", {"json": {"username": "alice", "reset_phrase": "a-long-private-recovery-phrase"}}),
-        ("recovery_status", "GET", "/auth/recovery-requests/17/status", {"params": {"receipt": "x" * 40}}),
+        ("recovery_status", "POST", "/auth/recovery-requests/17/status", {"json": {"receipt": "x" * 40}}),
         ("complete_password_reset", "POST", "/auth/password-reset", {"json": {"reset_token": "x" * 48, "new_password": "new-password-123", "password_confirmation": "new-password-123"}}),
         ("list_password_reset_requests", "GET", "/admin/password-reset-requests", {}),
         ("decide_password_reset", "POST", "/admin/password-reset-requests/17/decision", {"json": {"approved": True}}),
