@@ -159,15 +159,21 @@ def verify_guards(engine) -> None:
     def reject_entry_truncate(connection):
         connection.execute(text("TRUNCATE TABLE ledger_entries"))
 
-    for operation, label in (
-        (reject_transaction_update, "ledger_transactions UPDATE",\n         "ledger transaction headers are immutable"),
-        (reject_transaction_delete, "ledger_transactions DELETE",\n         "ledger transaction headers are immutable"),
-        (reject_entry_update, "ledger_entries UPDATE",\n         "ledger entries are append-only"),
-        (reject_entry_delete, "ledger_entries DELETE",\n         "ledger entries are append-only"),
-        (reject_transaction_truncate, "ledger_transactions TRUNCATE",\n         "ledger tables cannot be truncated"),
-        (reject_entry_truncate, "ledger_entries TRUNCATE",\n         "ledger tables cannot be truncated"),
+    for operation, label, expected_error in (
+        (reject_transaction_update, "ledger_transactions UPDATE",
+         "ledger transaction headers are immutable"),
+        (reject_transaction_delete, "ledger_transactions DELETE",
+         "ledger transaction headers are immutable"),
+        (reject_entry_update, "ledger_entries UPDATE",
+         "ledger entries are append-only"),
+        (reject_entry_delete, "ledger_entries DELETE",
+         "ledger entries are append-only"),
+        (reject_transaction_truncate, "ledger_transactions TRUNCATE",
+         "ledger tables cannot be truncated"),
+        (reject_entry_truncate, "ledger_entries TRUNCATE",
+         "ledger tables cannot be truncated"),
     ):
-        _expect_database_rejection(engine, operation, label)
+        _expect_database_rejection(engine, operation, label, expected_error)
 
     def reject_cross_asset_netting(connection):
         user_id = connection.execute(
