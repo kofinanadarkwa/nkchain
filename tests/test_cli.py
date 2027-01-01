@@ -103,7 +103,7 @@ def test_guest_menu_groups_recovery_under_existing_account(monkeypatch):
 
     output = StringIO()
     monkeypatch.setattr(cli, "console", Console(file=output, width=110))
-    choices = iter(["2", "0", "0"])
+    choices = iter(["3", "0", "0"])
     monkeypatch.setattr(cli.Prompt, "ask", lambda *args, **kwargs: next(choices))
 
     class FakeClient:
@@ -118,10 +118,45 @@ def test_guest_menu_groups_recovery_under_existing_account(monkeypatch):
     cli._guest_then_dashboard()
 
     rendered = output.getvalue()
+    assert "Sign in" in rendered
     assert "Existing account" in rendered
     assert "Recover password" in rendered
     assert "Check password reset request" in rendered
+    assert rendered.index("Sign in") < rendered.index("Existing account")
     assert rendered.index("Welcome to NKChain") < rendered.index("Existing account")
+
+
+# Verifies Sign in is a direct welcome-menu action rather than an item inside the Existing account recovery submenu.
+def test_guest_sign_in_is_direct_welcome_action(monkeypatch):
+    """Selecting Sign in authenticates without opening the recovery submenu."""
+    from io import StringIO
+    from rich.console import Console
+
+    output = StringIO()
+    monkeypatch.setattr(cli, "console", Console(file=output, width=110))
+    choices = iter(["2", "demo_user", "demo-password"])
+    monkeypatch.setattr(cli.Prompt, "ask", lambda *args, **kwargs: next(choices))
+    monkeypatch.setattr(cli, "save_token", lambda token: None)
+    monkeypatch.setattr(cli, "_dashboard", lambda: False)
+
+    class FakeClient:
+        def health(self):
+            return {"status": "ok"}
+
+        def login(self, username, password):
+            assert username == "demo_user"
+            assert password == "demo-password"
+            return {"access_token": "test-token"}
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(cli, "NKChainClient", FakeClient)
+    cli._guest_then_dashboard()
+
+    rendered = output.getvalue()
+    assert "Signed in." in rendered
+    assert "Existing account" not in rendered
 
 
 # Verifies an unverified user's dashboard does not unnecessarily redraw its home menu after every operation.
