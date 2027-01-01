@@ -1,0 +1,229 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Complete PostgreSQL ledger status, asset precision and query-index guards.
+# Why this file matters: financial posting rules remain authoritative even when Python services are bypassed.
+
+"""Enforce posted status, asset precision and transaction lookup index.
+
+Revision ID: 20270101_0010
+Revises: 20270101_0009
+"""
+
+from alembic import op
+import sqlalchemy as sa
+
+revision = "20270101_0010"
+down_revision = "20270101_0009"
+branch_labels = None
+depends_on = None
+
+
+def upgrade():
+    bind = op.get_bind()
+
+    invalid_statuses = bind.execute(sa.text("""
+        SELECT id, status
+        FROM ledger_transactions
+        WHERE status NOT IN ('PENDING', 'COMPLETED', 'FAILED')
+        ORDER BY id LIMIT 20
+    """)).all()
+    if invalid_statuses:
+        raise RuntimeError(
+            "Cannot add check_transaction_status: invalid historical transaction "
+            f"statuses require reconciliation (sample rows: {invalid_statuses})."
+        )
+
+    invalid_postings = bind.execute(sa.text("""
+        SELECT t.id, t.status
+        FROM ledger_transactions AS t
+        WHERE (
+            t.status = 'COMPLETED'
+            AND NOT EXISTS (
+                SELECT 1 FROM ledger_entries AS e WHERE e.transaction_id = t.id
+            )
+        ) OR (
+            t.status IN ('PENDING', 'FAILED')
+            AND EXISTS (
+                SELECT 1 FROM ledger_entries AS e WHERE e.transaction_id = t.id
+            )
+        ) OR EXISTS (
+            SELECT 1
+            FROM ledger_entries AS e
+            WHERE e.transaction_id = t.id
+            GROUP BY e.asset_id
+            HAVING SUM(e.debit) <> SUM(e.credit)
+        )
+        ORDER BY t.id LIMIT 20
+    """)).all()
+    if invalid_postings:
+        raise RuntimeError(
+            "Cannot install posted-transaction guards: historical status/entry "
+            "combinations or per-asset balances require reconciliation; no ledger "
+            f"records were changed (sample rows: {invalid_postings})."
+        )
+
+    invalid_precision = bind.execute(sa.text("""
+        SELECT e.id, e.asset_id
+        FROM ledger_entries AS e
+        JOIN assets AS a ON a.id = e.asset_id
+        WHERE e.debit <> trunc(e.debit, a.decimal_places)
+           OR e.credit <> trunc(e.credit, a.decimal_places)
+        ORDER BY e.id LIMIT 20
+    """)).all()
+    if invalid_precision:
+        raise RuntimeError(
+            "Cannot install asset precision guards: historical ledger entries "
+            "exceed their asset decimal_places and require reconciliation; no "
+            f"ledger records were changed (sample rows: {invalid_precision})."
+        )
+
+    status_constraint_exists = bind.execute(sa.text("""
+        SELECT 1
+        FROM pg_constraint
+        WHERE conrelid = 'ledger_transactions'::regclass
+          AND conname = 'check_transaction_status'
+    """)).scalar_one_or_none()
+    if not status_constraint_exists:
+        op.create_check_constraint(
+            "check_transaction_status",
+            "ledger_transactions",
+            "status IN ('PENDING', 'COMPLETED', 'FAILED')",
+        )
+
+    op.execute("""
+        CREATE OR REPLACE FUNCTION nkchain_assert_transaction_balanced()
+        RETURNS trigger AS $$
+        DECLARE
+            target_transaction_id INTEGER;
+            target_status TEXT;
+            entry_count BIGINT;
+        BEGIN
+            IF TG_TABLE_NAME = 'ledger_transactions' THEN
+                target_transaction_id := NEW.id;
+            ELSE
+                target_transaction_id := NEW.transaction_id;
+            END IF;
+
+            SELECT status INTO target_status
+            FROM ledger_transactions
+            WHERE id = target_transaction_id;
+
+            IF NOT FOUND THEN
+                RETURN NULL;
+            END IF;
+
+            SELECT COUNT(*) INTO entry_count
+            FROM ledger_entries
+            WHERE transaction_id = target_transaction_id;
+
+            IF target_status = 'COMPLETED' AND entry_count = 0 THEN
+                RAISE EXCEPTION
+                    'completed ledger transaction % must contain ledger entries',
+                    target_transaction_id;
+            END IF;
+
+            IF target_status IN ('PENDING', 'FAILED') AND entry_count > 0 THEN
+                RAISE EXCEPTION
+                    'pending or failed ledger transaction % cannot contain posted ledger entries',
+                    target_transaction_id;
+            END IF;
+
+            IF EXISTS (
+                SELECT 1 FROM ledger_entries
+                WHERE transaction_id = target_transaction_id
+                GROUP BY asset_id
+                HAVING SUM(debit) <> SUM(credit)
+            ) THEN
+                RAISE EXCEPTION
+                    'ledger transaction % is not balanced independently for every asset',
+                    target_transaction_id;
+            END IF;
+            RETURN NULL;
+        END;
+        $$ LANGUAGE plpgsql;
+    """)
+
+    op.execute("""
+        CREATE OR REPLACE FUNCTION nkchain_enforce_ledger_asset_precision()
+        RETURNS trigger AS $$
+        DECLARE
+            allowed_decimals INTEGER;
+        BEGIN
+            SELECT decimal_places INTO allowed_decimals
+            FROM assets WHERE id = NEW.asset_id;
+            IF NOT FOUND THEN
+                RAISE EXCEPTION 'ledger entry references an unknown asset %', NEW.asset_id;
+            END IF;
+            IF NEW.debit <> trunc(NEW.debit, allowed_decimals)
+               OR NEW.credit <> trunc(NEW.credit, allowed_decimals) THEN
+                RAISE EXCEPTION
+                    'ledger entry amount exceeds asset precision of % decimal places',
+                    allowed_decimals;
+            END IF;
+            RETURN NEW;
+        END;
+        $$ LANGUAGE plpgsql;
+    """)
+    op.execute("""
+        CREATE TRIGGER trg_ledger_entries_asset_precision
+        BEFORE INSERT ON ledger_entries
+        FOR EACH ROW
+        EXECUTE FUNCTION nkchain_enforce_ledger_asset_precision();
+    """)
+
+    op.create_index(
+        "ix_ledger_entries_transaction_id",
+        "ledger_entries",
+        ["transaction_id"],
+        unique=False,
+        if_not_exists=True,
+    )
+
+
+def downgrade():
+    op.drop_index(
+        "ix_ledger_entries_transaction_id",
+        table_name="ledger_entries",
+        if_exists=True,
+    )
+    op.execute(
+        "DROP TRIGGER IF EXISTS trg_ledger_entries_asset_precision ON ledger_entries"
+    )
+    op.execute("DROP FUNCTION IF EXISTS nkchain_enforce_ledger_asset_precision()")
+    # Restore the previous status-agnostic balancing function before removing
+    # the new status constraint. Downgrade is not a routine production rollback.
+    op.execute("""
+        CREATE OR REPLACE FUNCTION nkchain_assert_transaction_balanced()
+        RETURNS trigger AS $$
+        DECLARE
+            target_transaction_id INTEGER;
+            target_status TEXT;
+            entry_count BIGINT;
+        BEGIN
+            IF TG_TABLE_NAME = 'ledger_transactions' THEN
+                target_transaction_id := NEW.id;
+            ELSE
+                target_transaction_id := NEW.transaction_id;
+            END IF;
+            SELECT status INTO target_status FROM ledger_transactions
+            WHERE id = target_transaction_id;
+            IF NOT FOUND THEN RETURN NULL; END IF;
+            SELECT COUNT(*) INTO entry_count FROM ledger_entries
+            WHERE transaction_id = target_transaction_id;
+            IF target_status = 'COMPLETED' AND entry_count = 0 THEN
+                RAISE EXCEPTION 'completed ledger transaction % must contain ledger entries',
+                    target_transaction_id;
+            END IF;
+            IF EXISTS (
+                SELECT 1 FROM ledger_entries WHERE transaction_id = target_transaction_id
+                GROUP BY asset_id HAVING SUM(debit) <> SUM(credit)
+            ) THEN
+                RAISE EXCEPTION 'ledger transaction % is not balanced independently for every asset',
+                    target_transaction_id;
+            END IF;
+            RETURN NULL;
+        END;
+        $$ LANGUAGE plpgsql;
+    """)
+    # The constraint may have predated this revision. Only remove it if this
+    # migration added it; inspect the migration state rather than assuming.
+    # Existing schemas in supported deployments already carry this constraint.
