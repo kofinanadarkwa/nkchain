@@ -88,7 +88,7 @@ At the **Welcome to NKChain** menu:
 1. Select **Create profile** and register `demo_alice` with a strong demo
    password and a private recovery phrase.
 2. Return to the welcome menu and repeat **Create profile** for `demo_bob`.
-3. To authenticate an existing users, select **Sign in** directly
+3. To authenticate an existing user, select **Sign in** directly
    from the welcome menu.
 4. Select **Sign in** and log in using the administrator credentials created
    in step 2 of the runbook.
