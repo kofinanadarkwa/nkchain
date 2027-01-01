@@ -264,3 +264,34 @@ The health endpoint is a simple application response; it is not a complete depen
 - ../Invariants.txt
 - ../NKChain Directory and File Reference.txt
 - ../NKChain_Directory_Structure.txt
+
+
+## Password recovery and login lockout
+
+### Registration
+
+Every new user must supply a password of at least 12 characters, a recovery phrase of at least 20 characters, and confirmation of the recovery phrase. Use a long, unique multi-word phrase. Store it somewhere private and durable. NKChain stores only a slow hash. Administrators cannot retrieve or reset the phrase.
+
+### Requesting a reset
+
+From the guest welcome menu, choose Recover password and enter the username and recovery phrase. The backend verifies the phrase before creating a request. A successful request returns a request ID and a private receipt. Keep the receipt secret; it proves control of the recovery request.
+
+The user may poll the request while the administrator reviews it. The administrator sees only request metadata and can approve or reject it. The administrator cannot see the phrase, receipt, old password, new password or reset token.
+
+After approval, the user polls using the receipt. The system delivers a random, single-use reset token once. It expires five minutes after delivery. Enter and confirm the new password immediately. Successful reset invalidates all existing sessions and clears login lockout state.
+
+If the one-time token is lost after delivery or expires, submit another recovery request after the 30-minute cooldown. Losing both the password and recovery phrase requires a separately verified operational recovery process; the administrator cannot bypass phrase verification through the normal API.
+
+### Recovery and login limits
+
+- One recovery request per user every 30 minutes.
+- Three recovery requests maximum per user in any rolling 24-hour period.
+- Five incorrect recovery phrase attempts cause a 30-minute phrase-verification cooldown.
+- Four consecutive incorrect login passwords lock login for 30 minutes.
+- Per client IP, login allows 10 attempts and recovery allows five attempts per fixed 15-minute window.
+
+These are backend controls, not CLI-only checks. A lockout affects login only: it does not freeze the ledger account, block outgoing activity from an already-authorized session, or prevent eligible incoming transfers. A successful password reset increments the token version and invalidates all prior sessions.
+
+### Administrator review
+
+Verified administrators open Password recovery requests, inspect the request ID and username, and approve or reject. The API writes an audit event for the decision. Administrators do not receive or enter any recovery secret or password.
