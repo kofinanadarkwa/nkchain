@@ -214,7 +214,8 @@ def create_recovery_request(payload: RecoveryRequestCreate, db: Session = Depend
 
 @router.get("/recovery-requests/{request_id}/status")
 def recovery_request_status(request_id: int, receipt: str = Query(min_length=32, max_length=256),
-                            db: Session = Depends(get_db)):
+                            client_request: Request = None, db: Session = Depends(get_db)):
+    _enforce_ip_rate_limit(db, client_request, "recovery-status", 10)
     request = (db.query(PasswordResetRequest).filter(PasswordResetRequest.id == request_id)
                .with_for_update().first())
     if request is None or not secrets.compare_digest(request.receipt_hash, _digest(receipt)):
@@ -238,7 +239,8 @@ def recovery_request_status(request_id: int, receipt: str = Query(min_length=32,
     return result
 
 @router.post("/password-reset")
-def reset_password(payload: PasswordChange, db: Session = Depends(get_db)):
+def reset_password(payload: PasswordChange, client_request: Request, db: Session = Depends(get_db)):
+    _enforce_ip_rate_limit(db, client_request, "password-reset", 5)
     now = datetime.now(timezone.utc)
     request = (db.query(PasswordResetRequest)
                .filter(PasswordResetRequest.reset_token_hash == _digest(payload.reset_token))
