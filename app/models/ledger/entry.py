@@ -85,6 +85,9 @@ class LedgerEntry(Base):
         nullable=False,
     )
 
+    # The migration widens the physical column to unconstrained NUMERIC so a
+    # BEFORE INSERT trigger can reject precision beyond the asset scale before
+    # PostgreSQL typmod coercion. The trigger preserves the former 38,18 range.
     debit: Mapped[Decimal] = mapped_column(
         Numeric(),
         default=Decimal("0"),
