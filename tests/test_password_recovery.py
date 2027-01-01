@@ -135,3 +135,20 @@ def test_existing_user_can_enroll_recovery_phrase_with_current_password(client, 
     assert user.reset_phrase_hash and user.reset_phrase_hash != PHRASE
     assert user.token_version == 1
     assert client.get("/auth/me", headers=headers).status_code == 401
+
+def test_registration_ip_rate_limit(client):
+    for index in range(5):
+        response = client.post("/auth/register", json={
+            "username":f"ip_registered_{index}",
+            "password":"registration-password-123",
+            "reset_phrase":PHRASE,
+            "reset_phrase_confirmation":PHRASE,
+        })
+        assert response.status_code == 201
+    blocked = client.post("/auth/register", json={
+        "username":"ip_registered_blocked",
+        "password":"registration-password-123",
+        "reset_phrase":PHRASE,
+        "reset_phrase_confirmation":PHRASE,
+    })
+    assert blocked.status_code == 429
