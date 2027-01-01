@@ -61,6 +61,8 @@ jobs:
         run: LEGACY_TEST_DATABASE_URL="$LEGACY_TEST_NO_STATUS_DATABASE_URL" LEGACY_TEST_WITH_STATUS_CONSTRAINT=false python scripts/test_legacy_migration.py
       - name: Reject invalid statuses in legacy database without rewriting records
         run: LEGACY_TEST_DATABASE_URL="$LEGACY_TEST_INVALID_STATUS_DATABASE_URL" LEGACY_TEST_WITH_STATUS_CONSTRAINT=false LEGACY_TEST_INVALID_STATUS=true python scripts/test_legacy_migration.py
+      - name: Verify ledger guards on a legacy database upgraded without the status constraint
+        run: DATABASE_URL="$LEGACY_TEST_NO_STATUS_DATABASE_URL" python scripts/verify_ledger_database_guards.py
       - name: Verify ledger guards on a populated legacy database
         run: DATABASE_URL="$LEGACY_TEST_DATABASE_URL" python scripts/verify_ledger_database_guards.py
       - name: Check Python syntax
