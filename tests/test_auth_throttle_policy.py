@@ -7,7 +7,6 @@ from app.core.security import hash_password
 from app.models.auth_attempt import AuthAttempt
 from app.models.user import User
 from app.services.auth_throttle import (
-    clear_failures,
     record_failure,
     remaining_delay,
 )
