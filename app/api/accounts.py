@@ -21,7 +21,7 @@ from app.services.ledger_service import get_account_balance
 router = APIRouter(prefix="/accounts", tags=["Accounts"], dependencies=[Depends(user_rate_limit("accounts", 90))])
 
 
-@router.post("/", response_model=AccountResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/", response_model=AccountResponse, status_code=status.HTTP_201_CREATED, dependencies=[Depends(user_rate_limit("account_create", 5))])
 # Creates a USER account for the authenticated, verified user. Rejects attempts to create an account for another user, delegates account rules to the service, and commits or rolls back at the HTTP boundary; this keeps ownership and transaction completion server-controlled.
 def create_account_endpoint(payload: AccountCreate, db: Session = Depends(get_db),
                             user: User = Depends(require_verified_user)):
