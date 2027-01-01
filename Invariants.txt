@@ -110,7 +110,7 @@ This document records properties that must remain true as NKChain evolves. These
 
 42. **Administrator approval is not identity proof.** A verified administrator can approve or reject a phrase-verified request. The administrator sees request metadata only and cannot read the phrase, receipt, reset token, old password or new password.
 
-43. **Recovery receipts and reset tokens are secrets.** Only SHA-256 hashes are persisted. The receipt is bound to one request. An approved request yields one random reset token to the receipt holder; the token expires five minutes after delivery and can be consumed once.
+43. **Recovery receipts and reset tokens are secrets.** Only SHA-256 hashes are persisted. The receipt is bound to one request. An approved request yields a random reset token to the receipt holder. Each poll rotates the outstanding token; only its latest hash is valid. It expires five minutes after delivery and can be consumed once.
 
 44. **Password reset is atomic and invalidates sessions.** Token consumption, password-hash replacement, lockout clearing and token-version increment commit together. A consumed, expired or invalid token cannot be replayed.
 
