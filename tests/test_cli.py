@@ -219,6 +219,69 @@ def test_guest_recovery_status_routes_to_status_handler(monkeypatch):
     assert checked == [(17, "private-receipt")]
 
 
+
+
+# Ensures public account creation offers only normal customer registration and a safe way back.
+def test_guest_create_account_opens_customer_only_submenu(monkeypatch):
+    """The public registration path cannot select or request an administrator role."""
+    from io import StringIO
+    from rich.console import Console
+
+    output = StringIO()
+    monkeypatch.setattr(cli, "console", Console(file=output, width=110))
+    choices = iter(["1", "0", "0"])
+    monkeypatch.setattr(cli.Prompt, "ask", lambda *args, **kwargs: next(choices))
+
+    class FakeClient:
+        def health(self):
+            return {"status": "ok"}
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(cli, "NKChainClient", FakeClient)
+    cli._guest_then_dashboard()
+
+    rendered = output.getvalue()
+    assert "Create a normal user account" in rendered
+    assert "Back to welcome menu" in rendered
+    assert "Create administrator account" not in rendered
+    assert "Administrator registration" not in rendered
+
+
+# Ensures the customer-only submenu routes to the existing registration API flow.
+def test_guest_create_account_submenu_registers_normal_user(monkeypatch):
+    from io import StringIO
+    from rich.console import Console
+
+    output = StringIO()
+    monkeypatch.setattr(cli, "console", Console(file=output, width=110))
+    choices = iter([
+        "1", "1", "demo_customer", "demo-password",
+        "a-long-private-recovery-phrase", "a-long-private-recovery-phrase", "0",
+    ])
+    monkeypatch.setattr(cli.Prompt, "ask", lambda *args, **kwargs: next(choices))
+    registrations = []
+
+    class FakeClient:
+        def health(self):
+            return {"status": "ok"}
+
+        def register(self, username, password, phrase):
+            registrations.append((username, password, phrase))
+            return {"id": 42, "username": username}
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(cli, "NKChainClient", FakeClient)
+    cli._guest_then_dashboard()
+
+    assert registrations == [(
+        "demo_customer", "demo-password", "a-long-private-recovery-phrase"
+    )]
+    assert "Account created." in output.getvalue()
+
 # Verifies an unverified user's dashboard does not unnecessarily redraw its home menu after every operation.
 def test_unverified_dashboard_home_menu_is_rendered_once(monkeypatch):
     """Profile and asset discovery do not redraw the pending-verification menu."""
