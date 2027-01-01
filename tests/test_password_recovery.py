@@ -109,3 +109,11 @@ def test_invalid_recovery_receipt_cannot_read_request_status(client, db):
     response = client.get(f"/auth/recovery-requests/{submitted['request_id']}/status",
                           params={"receipt":"x"*40})
     assert response.status_code == 404
+
+# Verifies login attempts against unknown usernames are rate-limited by client network as well.
+def test_login_ip_rate_limit_covers_unknown_usernames(client):
+    for _ in range(10):
+        response = client.post("/auth/login", json={"username":"not-a-real-user","password":"wrong-password-123"})
+        assert response.status_code == 401
+    blocked = client.post("/auth/login", json={"username":"another-unknown-user","password":"wrong-password-123"})
+    assert blocked.status_code == 429
