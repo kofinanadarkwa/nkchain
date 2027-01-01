@@ -349,7 +349,7 @@ NKChain uses a phrase-verified, administrator-approved recovery workflow rather 
 
 The requester polls with a random receipt whose hash is stored in PostgreSQL. After approval, each receipt-authenticated poll rotates the random reset token, stores only its SHA-256 hash and delivers the latest token with a five-minute expiry; only the latest token is valid. Token consumption, password-hash replacement, token-version increment and lockout clearing are atomic. This invalidates all previously issued sessions.
 
-The user-level recovery controls are one request every 30 minutes and three requests in a rolling 24 hours. Five incorrect phrase attempts trigger a 30-minute phrase-verification cooldown. Login locks for 30 minutes after four consecutive incorrect passwords. Persistent PostgreSQL fixed-window counters additionally limit login to 10 attempts and recovery to five attempts per client IP per 15 minutes.
+The user-level recovery controls are one request every 30 minutes and three requests in a rolling 24 hours. Five incorrect phrase attempts trigger a 30-minute phrase-verification cooldown. Login locks for 30 minutes after four consecutive incorrect passwords. Persistent PostgreSQL fixed-window counters additionally limit login and recovery-status polling to 10 requests per client IP per 15 minutes, and registration, recovery submission, phrase enrollment and password-reset attempts to five requests per client IP per 15 minutes.
 
 A useful design point is that account lockout is deliberately not a ledger-account freeze. It is checked only during login. Incoming transfers remain valid for an otherwise eligible locked recipient; the account's ability to receive value is not coupled to its ability to authenticate.
 
