@@ -35,12 +35,13 @@ python -m scripts.setup_fresh_environment
 
 The setup utility checks the Python version, required environment variables,
 PostgreSQL URLs, test-database separation, JWT secret and repository migration
-head. It requires the target database name to end in `_demo`, verifies the
-actual PostgreSQL database identity, and asks you to type the target name
-before continuing.
+head. It only accepts `nkchain_demo` or names beginning with
+`nkchain_demo_`, verifies the actual PostgreSQL database identity, and asks
+you to type the target name before continuing.
 
-If the target has no public tables, the utility runs `alembic upgrade head`
-and verifies all expected tables and the single current migration head. If
+If the target has no user tables in any non-system schema, the utility runs
+`alembic upgrade head` and verifies all expected public tables and the single
+current migration head. If
 the schema is already complete at the current head, it performs read-only
 verification and makes no changes. If the database is partially initialized,
 has an unexpected schema, or is not a demo database, it stops without running
