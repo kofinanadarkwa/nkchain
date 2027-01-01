@@ -138,7 +138,7 @@ The ledger service locks sender and receiver rows in ascending account-ID order 
 
 The service flushes the transaction and entries but does not commit. The API commits the complete operation or rolls it back. This prevents a transaction header without postings or postings without a header.
 
-## 8. Transaction reversals
+## 8. Transaction reversalss
 
 A reversal is a new compensating transaction. It does not edit or delete the original entries.
 
@@ -168,7 +168,7 @@ The OpenAPI document is available at /docs when the backend is running.
 | PUT /auth/recovery-phrase | Enroll or replace recovery phrase after current-password confirmation | Authenticated user, rate-limited |
 | POST /auth/password-reset | Consume the latest five-minute, single-use reset token | Public, rate-limited |
 | GET /users/ | List users | Verified admin |
-| PATCH /users/{user_id}/verification | Change user verification state | Verified admin |
+| PATCH /users/{user_id}/verification | Change user verification status state | Verified admin |
 | GET /admin/password-reset-requests | List pending recovery-request metadata | Verified admin |
 | POST /admin/password-reset-requests/{request_id}/decision | Approve or reject a recovery request using the approved flag | Verified admin |
 | GET/POST /accounts/ | List/create caller's accounts | Verified user |
@@ -193,7 +193,7 @@ NKChain exposes one Rich interactive dashboard. Start it from the repository roo
 
     python -m client.main
 
-After checking API health, the welcome menu presents **Create profile**, **Sign in**, **Existing account**, **About** and **Exit**. The **Existing account** submenu contains **Recover password** and **Check password reset request**; both remain accessible without an authenticated session. The requester must retain the private recovery receipt to check status later. After sign-in, the dashboard loads the current profile and permissions from the API.
+After checking API health, the welcome menu presents **Create account**, **Sign in**, **Account recovery**, **About NKChain** and **Exit**. The **Account recovery** submenu contains **Submit password recovery request** and **Check recovery request status**; both remain accessible without an authenticated session. The requester must retain the private recovery receipt to check status later. After sign-in, the dashboard loads the current profile and permissions from the API.
 
 - Unverified customers can inspect their profile, refresh verification status and discover registered assets. They may also update their recovery phrase after confirming their current password. Financial operations remain unavailable.
 - Verified customers see account, transfer, balance and asset-discovery workflows permitted by their current permissions.
@@ -284,7 +284,7 @@ Every new user must supply a password of at least 12 characters, a recovery phra
 
 ### Requesting a reset
 
-From the guest welcome menu, open **Existing account → Recover password** and enter the username and recovery phrase. The backend verifies the phrase before creating a request. A successful request returns a request ID and a private receipt. Keep the receipt secret; it proves control of the recovery request.
+From the guest welcome menu, open **Account recovery → Submit password recovery request** and enter the username and recovery phrase. The backend verifies the phrase before creating a request. A successful request returns a request ID and a private receipt. Keep the receipt secret; it proves control of the recovery request.
 
 The user may poll the request while the administrator reviews it. The administrator sees only request metadata and can approve or reject it. The administrator cannot see the phrase, receipt, old password, new password or reset token.
 
