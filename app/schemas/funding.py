@@ -7,10 +7,11 @@
 from decimal import Decimal
 
 from pydantic import BaseModel, Field, field_validator
+from app.schemas.base import StrictRequestModel
 
 
 # Defines the exact caller-controlled fields for one customer funding instruction. The API supplies administrator identity from authentication rather than accepting it in this payload.
-class FundingCreate(BaseModel):
+class FundingCreate(StrictRequestModel):
     account_id: int = Field(gt=0)
     asset: str = Field(min_length=1, max_length=20)
     amount: Decimal = Field(gt=0)
