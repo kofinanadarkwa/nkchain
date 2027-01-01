@@ -278,7 +278,7 @@ From the guest welcome menu, choose Recover password and enter the username and 
 
 The user may poll the request while the administrator reviews it. The administrator sees only request metadata and can approve or reject it. The administrator cannot see the phrase, receipt, old password, new password or reset token.
 
-After approval, the user polls using the receipt. The system delivers a random, single-use reset token once. It expires five minutes after delivery. Enter and confirm the new password immediately. Successful reset invalidates all existing sessions and clears login lockout state.
+After approval, the user polls using the receipt. Each poll rotates the random, single-use reset token, invalidating any previously delivered token; only the latest token is valid. It expires five minutes after delivery. The CLI stores the receipt in the OS credential manager where available, so the user can resume polling later. Enter and confirm the new password immediately. Successful reset invalidates all existing sessions and clears login lockout state.
 
 If the one-time token is lost after delivery or expires, submit another recovery request after the 30-minute cooldown. Losing both the password and recovery phrase requires a separately verified operational recovery process; the administrator cannot bypass phrase verification through the normal API.
 
