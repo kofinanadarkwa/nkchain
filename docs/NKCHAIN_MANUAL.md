@@ -248,7 +248,8 @@ Current migration chain:
 - 20270101_0005_password_recovery_and_login_lockout: adds hashed recovery-phrase state, login and phrase-verification lockout fields, and password-recovery request/token storage.
 - 20270101_0006_ip_rate_limits: adds persistent PostgreSQL-backed fixed-window IP rate-limit buckets.
 - 20270101_0007_auth_attempt_throttling: adds persistent escalating authentication delays scoped by action, normalized username and source IP.
-- 20270101_0008_operator_audit_and_throttle_cleanup: adds username-scoped throttle digests for complete operator cleanup and supports audit events attributed to trusted local operators.\n- 20270101_0009_ledger_database_guards: protects transaction headers and both ledger tables from destructive mutation, and enforces completed-transaction completeness and per-asset balancing with deferred PostgreSQL constraint triggers.
+- 20270101_0008_operator_audit_and_throttle_cleanup: adds username-scoped throttle digests for complete operator cleanup and supports audit events attributed to trusted local operators.
+- 20270101_0009_ledger_database_guards: protects transaction headers and both ledger tables from destructive mutation, and enforces completed-transaction completeness and per-asset balancing with deferred PostgreSQL constraint triggers.
 
 The initial revision supports a fresh schema and selected existing-schema alignment; it is not a guarantee that every historical database layout can be migrated automatically. Read the database migration runbook before upgrading an existing deployment.
 
