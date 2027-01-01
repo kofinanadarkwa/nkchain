@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.core.security import require_verified_user, require_verified_admin
+from app.core.rate_limit import user_rate_limit
 from app.database.connection import get_db
 from app.models.account import Account
 from app.models.ledger.entry import LedgerEntry
@@ -19,7 +20,7 @@ from app.schemas.transfer import TransferCreate, TransferResponse, ReversalCreat
 from app.services.transfer_service import transfer_funds
 from app.services.ledger_service import reverse_transaction
 
-router = APIRouter(prefix="/transfers", tags=["Transfers"])
+router = APIRouter(prefix="/transfers", tags=["Transfers"], dependencies=[Depends(user_rate_limit("transfers", 30))])
 
 
 # Finds a transaction only when one of its ledger accounts belongs to the requesting user. This participant-scoped lookup prevents transaction references from becoming an information-disclosure path.
