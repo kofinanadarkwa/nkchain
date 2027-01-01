@@ -156,13 +156,19 @@ The OpenAPI document is available at /docs when the backend is running.
 
 | Route | Purpose | Access |
 |---|---|---|
-| GET /health | Health response | Public |
-| POST /auth/register, POST /auth/login | Register and authenticate | Public |
+| GET /health | Liveness response | Public |
+| POST /auth/register, POST /users/ | Register a customer with password and confirmed recovery phrase | Public, rate-limited |
+| POST /auth/login (also POST /auth/token) | Authenticate and issue a bearer token | Public, rate-limited |
 | GET /auth/me, GET /auth/permissions | Current identity and permissions | Authenticated |
 | POST /auth/logout | Revoke current bearer token | Authenticated |
-| GET/POST /users/ | List users / create user | List admin; create public |
-| PATCH /users/{id}/verification | Change verification | Verified admin |
-| PATCH /users/{id}/password | Provision credentials | Verified admin |
+| POST /auth/recovery-requests | Submit a phrase-verified password-recovery request | Public, rate-limited |
+| GET /auth/recovery-requests/{request_id}/status | Check recovery status and retrieve the latest reset token using the receipt query parameter | Private receipt, rate-limited |
+| PUT /auth/recovery-phrase | Enroll or replace recovery phrase after current-password confirmation | Authenticated user, rate-limited |
+| POST /auth/password-reset | Consume the latest five-minute, single-use reset token | Public, rate-limited |
+| GET /users/ | List users | Verified admin |
+| PATCH /users/{user_id}/verification | Change user verification state | Verified admin |
+| GET /admin/password-reset-requests | List pending recovery-request metadata | Verified admin |
+| POST /admin/password-reset-requests/{request_id}/decision | Approve or reject a recovery request using the approved flag | Verified admin |
 | GET/POST /accounts/ | List/create caller's accounts | Verified user |
 | GET /accounts/{id} | Read owned account | Verified owner |
 | GET /accounts/user/{id} | List caller's accounts by user ID | Verified owner |
@@ -185,11 +191,11 @@ NKChain exposes one Rich interactive dashboard. Start it from the repository roo
 
     python -m client.main
 
-After checking API health, the dashboard presents registration, sign-in, an About view and exit to unauthenticated visitors. After sign-in, it loads the current profile and permissions from the API.
+After checking API health, the dashboard presents registration, sign-in, phrase-based password-recovery request/status checks, an About view and exit to unauthenticated visitors. The requester must retain the private recovery receipt to check status later. After sign-in, the dashboard loads the current profile and permissions from the API.
 
-- Unverified customers can inspect their profile, refresh verification status and discover registered assets. Financial operations remain unavailable.
+- Unverified customers can inspect their profile, refresh verification status and discover registered assets. They may also update their recovery phrase after confirming their current password. Financial operations remain unavailable.
 - Verified customers see account, transfer, balance and asset-discovery workflows permitted by their current permissions.
-- Verified administrators additionally see asset management, user verification and credential provisioning, transaction reversal and audit-log workflows.
+- Verified administrators additionally see asset management, user verification, pending password-recovery requests, system funding, transaction reversal and audit-log workflows. They cannot view recovery secrets or provision customer passwords.
 
 The dashboard uses one HTTPX adapter. It does not contain business rules, connect to PostgreSQL or grant permissions. Client-side permission filtering improves usability only; FastAPI independently enforces every protected operation.
 
@@ -208,6 +214,8 @@ Current migration chain:
 - 20261227_0002_admin_audit_and_sessions: adds audit-log and revoked-token structures and indexes.
 - 20261227_0003_legacy_admin_role_compat: maps legacy administrator flags to the role model without silently granting verification or credentials.
 - 20261228_0004_user_token_version: adds per-user session invalidation state.
+- 20270101_0005_password_recovery_and_login_lockout: adds hashed recovery-phrase state, login and phrase-verification lockout fields, and password-recovery request/token storage.
+- 20270101_0006_ip_rate_limits: adds persistent PostgreSQL-backed fixed-window IP rate-limit buckets.
 
 The initial revision supports a fresh schema and selected existing-schema alignment; it is not a guarantee that every historical database layout can be migrated automatically. Read the database migration runbook before upgrading an existing deployment.
 
