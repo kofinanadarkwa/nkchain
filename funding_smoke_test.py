@@ -20,12 +20,6 @@ from decimal import Decimal
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
 
-from app.database.connection import SessionLocal
-from app.models.ledger.transaction import LedgerTransaction
-from app.services.asset_service import get_asset_by_symbol
-from app.services.ledger_service import fund_account, get_account_balance
-
-
 ACCOUNT_ID = 2
 ASSET_SYMBOL = "ADMINTEST"
 FUNDING_AMOUNT = Decimal("100")
@@ -82,6 +76,12 @@ def main() -> int:
     if confirmation != target_database:
         print("Cancelled; no funding was posted.")
         return 1
+
+    # Import database and service modules only after all opt-in checks pass.
+    from app.database.connection import SessionLocal
+    from app.models.ledger.transaction import LedgerTransaction
+    from app.services.asset_service import get_asset_by_symbol
+    from app.services.ledger_service import fund_account, get_account_balance
 
     db = SessionLocal()
     try:
