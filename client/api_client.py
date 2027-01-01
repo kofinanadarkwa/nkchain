@@ -5,6 +5,7 @@
 
 """Shared HTTPX adapter for the interactive terminal client."""
 from uuid import uuid4
+from urllib.parse import quote
 import httpx
 from client.config import API_BASE_URL, REQUEST_TIMEOUT
 
@@ -147,7 +148,7 @@ class NKChainClient:
     # Retrieves a participant-visible transaction and its exact ledger postings. It lets the CLI show the accounting evidence behind a transaction.
     def get_transfer(self, reference: str):
         """Retrieve a participant-visible transaction and its exact ledger postings."""
-        return self.request("GET", f"/transfers/{reference}")
+        return self.request("GET", f"/transfers/{quote(reference, safe='')}")
 
     # Retrieves registered asset metadata for discovery and selection in the CLI.
     def list_assets(self):
