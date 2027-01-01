@@ -30,7 +30,7 @@ This document describes the HTTP and CLI protections added by the security-harde
 
 ## Security monitoring
 
-The ASGI boundary emits structured warning events for rejected oversized or unsupported requests, rate-limit denials, and HTTP 401/403/423/429 responses. Client identifiers in denial logs are HMAC-derived; raw IP addresses, passwords, JWTs, recovery phrases, receipts and reset tokens must not be logged.
+The ASGI boundary emits structured warning events for rejected oversized or unsupported requests, rate-limit denials, and HTTP 400/401/403/413/415/422/423/429 responses. Client identifiers in denial logs are HMAC-derived; raw IP addresses, passwords, JWTs, recovery phrases, receipts and reset tokens must not be logged.
 
 Operators should collect these logs centrally, alert on sustained spikes, protect log access, and define retention. Administrative financial and identity changes continue to use the existing transactional audit log.
 
@@ -56,6 +56,6 @@ Run the complete PostgreSQL-backed suite:
 python -m pytest -v
 ```
 
-The adversarial tests in `tests/test_security_hardening.py` cover request-size rejection, JSON content-type enforcement, unknown-field rejection, non-finite and out-of-capacity financial amounts, and authenticated-principal rate limiting.
+The adversarial tests in `tests/test_security_hardening.py` cover request-size rejection, JSON content-type enforcement, unknown-field rejection, non-finite and out-of-capacity financial amounts, and authenticated-principal and source-IP rate limiting.
 
 The hardening must not change the ledger's debit-minus-credit convention, per-asset balancing, append-only posting model, compensating reversal semantics, idempotency fingerprints, or ordered account locks.
