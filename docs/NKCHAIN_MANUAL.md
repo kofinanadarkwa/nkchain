@@ -273,7 +273,15 @@ The test connection module checks the expected test database name and compares i
 
 - python -m scripts.provision_admin: break-glass local operator tooling to create or elevate a verified administrator using trusted database access. It is not an application API or administrator CLI capability; restrict execution to trusted server operators. It hashes the password, clears the affected username's authentication throttles and legacy lockout counters, increments token_version and writes an audit event. Creating the initial admin requires no existing-account confirmation; changing an existing account requires typing `yes` after the script explains the password replacement and privilege elevation.
 - python -m scripts.set_user_password: trusted server-operator-only break-glass credential maintenance. It is not exposed in the administrator UI or API and must not be used for normal customer recovery; normal recovery uses the phrase-verified approval workflow. It clears all throttle buckets and legacy lockout counters for the target username, increments token_version and writes an audit event.
-- The interactive System funding menu is the supported administrator entry point for the internal funding workflow. The root-level funding smoke helper remains a development-only low-level service test.
+- The interactive System funding menu is the supported administrator entry point for the internal funding workflow. The root-level funding_smoke_test.py is a development-only low-level service test and is fail-closed: it requires DATABASE_URL to name exactly nkchain_demo, NKCHAIN_ENV=development, NKCHAIN_ENABLE_FUNDING_SMOKE_TEST=true, and interactive confirmation of the database name. It also checks PostgreSQL's actual current_database() before querying or posting. It refuses the application database, test databases and all other names.
+
+To run this optional helper, first point DATABASE_URL at the disposable nkchain_demo database and set these PowerShell variables for the current terminal:
+
+    $env:NKCHAIN_ENV = "development"
+    $env:NKCHAIN_ENABLE_FUNDING_SMOKE_TEST = "true"
+    python funding_smoke_test.py
+
+This helper posts a real internal ledger transaction, not an external deposit. The supported administrator demonstration remains the interactive System funding workflow in docs/demo-runbook.md.
 
 These are privileged operator actions. Run them only in the intended environment with protected database and signing-secret configuration. Their audit records use `actor_source = TRUSTED_LOCAL_OPERATOR` and a null user actor because the scripts execute outside an authenticated application session.
 
