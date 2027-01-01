@@ -90,6 +90,11 @@ class NKChainClient:
     def verify_user(self, user_id: int, verified: bool):
         return self.request("PATCH", f"/users/{user_id}/verification", json={"is_verified": verified})
 
+    # Allows an authenticated user to enroll or replace a recovery phrase after current-password verification.
+    def update_recovery_phrase(self, current_password: str, phrase: str):
+        return self.request("PUT", "/auth/recovery-phrase", json={"current_password": current_password,
+            "reset_phrase": phrase, "reset_phrase_confirmation": phrase})
+
     # Submits a recovery phrase; the backend verifies it and returns a private receipt only when valid.
     def request_password_recovery(self, username: str, reset_phrase: str):
         return self.request("POST", "/auth/recovery-requests", json={"username": username, "reset_phrase": reset_phrase})
