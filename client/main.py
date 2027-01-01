@@ -20,7 +20,8 @@ from rich.prompt import Prompt, Confirm, IntPrompt
 from rich.table import Table
 
 from client.api_client import NKChainClient, APIError
-from client.session import get_token, save_token, clear_token
+from client.session import (get_token, save_token, clear_token, save_recovery_receipt,
+                             get_recovery_receipt, clear_recovery_receipt)
 
 console = Console()
 
@@ -131,23 +132,15 @@ def _guest_then_dashboard():
                         continue
                     request_id = submitted["request_id"]
                     receipt = submitted["receipt"]
-                    console.print("[green]Recovery request submitted. Keep the private receipt safe; administrators cannot see it.[/green]")
+                    try:
+                        save_recovery_receipt(request_id, receipt)
+                        console.print("[green]Recovery request submitted. Its private receipt is saved in the OS credential manager; administrators cannot see it.[/green]")
+                    except RuntimeError:
+                        console.print("[yellow]Recovery request submitted, but the OS credential store is unavailable. Keep this private receipt safe:[/yellow]")
+                        console.print(receipt)
                     console.print(f"Request ID: {request_id}")
-                    state = api.recovery_status(request_id, receipt)
-                    while state.get("status") == "PENDING":
-                        _show(state, "Recovery request")
-                        if not Confirm.ask("Still pending. Check again?", default=True):
-                            break
-                        state = api.recovery_status(request_id, receipt)
-                    if state.get("reset_token"):
-                        new_password = Prompt.ask("New password", password=True)
-                        confirm = Prompt.ask("Confirm new password", password=True)
-                        api.complete_password_reset(state["reset_token"], new_password, confirm)
-                        console.print("[green]Password changed. Sign in with the new password.[/green]")
-                    elif state.get("status") == "REJECTED":
-                        console.print("[yellow]The administrator rejected this request. Contact NKChain support through an approved channel.[/yellow]")
-                    elif state.get("status") == "APPROVED":
-                        console.print("[yellow]The one-time token was already delivered. If it was lost, submit a new request after the cooldown.[/yellow]")
+                    if Confirm.ask("Check the administrator's decision now?", default=True):
+                        _check_recovery_request(api, request_id, receipt)
                 except (APIError, RuntimeError, ValueError) as exc:
                     console.print(f"[red]{exc}[/red]")
                 continue
@@ -418,7 +411,8 @@ def main():
         else:
             _guest_then_dashboard()
     except KeyboardInterrupt:
-        console.print("\n[yellow]Session interrupted.[/yellow]")
+        console.print("
+[yellow]Session interrupted.[/yellow]")
 
 
 if __name__ == "__main__":
