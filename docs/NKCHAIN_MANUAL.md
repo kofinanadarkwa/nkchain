@@ -125,7 +125,7 @@ Funding references are fingerprint-bound to the account, asset and amount and pr
 
 ## 7. Transfer execution, retries and concurrency
 
-A public transfer request includes sender account, receiver account, asset, amount and a caller-retained reference.
+A public transfer request includes sender account, receiver account, asset, amount and a caller-retained reference. New transfer, funding and reversal references must be 1–100 URL-safe ASCII characters: start with a letter or digit and continue with letters, digits, periods, underscores, colons or hyphens. The schemas and financial services enforce the same rule, so bypassing the CLI does not bypass it. The transaction lookup route accepts historical references containing slashes, and the CLI percent-encodes lookup references when constructing the URL.
 
 The transfer service normalizes the business payload and computes a SHA-256 request fingerprint. A PostgreSQL transaction-scoped advisory lock serializes requests sharing the same reference before the existing transaction is checked. This prevents concurrent retries from both observing that no transaction exists.
 
