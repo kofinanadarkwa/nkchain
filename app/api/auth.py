@@ -229,7 +229,9 @@ def recovery_request_status(request_id: int, client_request: Request,
         db.commit()
     result = {"request_id": request.id, "status": request.status}
     if request.status == "APPROVED":
-        if request.reset_token_delivered_at is None and request.consumed_at is None:
+        if request.consumed_at is None:
+            # Rotate the outstanding token on each receipt-authenticated poll.
+            # Only the latest hash is valid; the token itself is never persisted.
             raw_token = secrets.token_urlsafe(48)
             request.reset_token_hash = _digest(raw_token)
             request.reset_token_expires_at = now + timedelta(minutes=RESET_TOKEN_LIFETIME_MINUTES)
@@ -237,8 +239,6 @@ def recovery_request_status(request_id: int, client_request: Request,
             db.commit()
             result["reset_token"] = raw_token
             result["expires_in_seconds"] = 300
-        else:
-            result["message"] = "The one-time reset token has already been delivered or consumed. If it was lost, submit a new request after the cooldown."
     return result
 
 @router.post("/password-reset")
