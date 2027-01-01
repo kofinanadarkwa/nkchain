@@ -17,7 +17,7 @@ from app.models.revoked_token import RevokedToken
 from app.models.password_reset import PasswordResetRequest
 from app.models.audit import AuditLog
 from app.models.rate_limit import RateLimitBucket
-from app.services.user_service import create_user as create_user_service
+from app.services.user_service import create_user as create_user_service, has_verified_administrator
 from app.core.rate_limit import enforce_ip_rate_limit, user_rate_limit
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
@@ -105,6 +105,12 @@ def permissions_for(user: User) -> list[str]:
 
 @router.post("/register", status_code=status.HTTP_201_CREATED)
 def register(payload: Registration, client_request: Request, db: Session = Depends(get_db)):
+    # Bootstrap is a trusted operator action: no customer can become the first human identity.
+    if not has_verified_administrator(db):
+        raise HTTPException(
+            status_code=403,
+            detail="Customer registration is unavailable until a trusted operator provisions the initial administrator.",
+        )
     enforce_ip_rate_limit(db, client_request, "registration", 5)
     try:
         user = create_user_service(db, payload.username, payload.password,
