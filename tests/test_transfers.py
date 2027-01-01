@@ -666,14 +666,33 @@ def test_transfer_reference_with_slash_is_retrievable_for_legacy_compatibility(c
     )
     db.commit()
 
-    response = client.post("/transfers/", json={
-        "sender_account_id": sender.id,
-        "receiver_account_id": receiver.id,
-        "asset": "USDT",
-        "amount": "5.00",
-        "reference": "legacy/transfer/001",
-    })
-    assert response.status_code == 200
+    # Simulate a row written by an older version before URL-safe references
+    # were enforced. New API requests must not create this reference shape.
+    from app.models.asset import Asset
+    asset = db.query(Asset).filter_by(symbol="USDT").one()
+    legacy = LedgerTransaction(
+        reference="legacy/transfer/001",
+        status="COMPLETED",
+    )
+    db.add(legacy)
+    db.flush()
+    db.add_all([
+        LedgerEntry(
+            transaction_id=legacy.id,
+            account_id=sender.id,
+            asset_id=asset.id,
+            debit=Decimal("0"),
+            credit=Decimal("5.00"),
+        ),
+        LedgerEntry(
+            transaction_id=legacy.id,
+            account_id=receiver.id,
+            asset_id=asset.id,
+            debit=Decimal("5.00"),
+            credit=Decimal("0"),
+        ),
+    ])
+    db.commit()
 
     # A slash-bearing reference must still be resolved as one reference,
     # rather than interpreted as multiple URL path segments.
