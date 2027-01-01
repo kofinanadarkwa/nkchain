@@ -154,7 +154,7 @@ def verify_guards(engine) -> None:
         )
 
     def reject_transaction_truncate(connection):
-        connection.execute(text("TRUNCATE TABLE ledger_transactions"))
+        connection.execute(text("TRUNCATE TABLE ledger_transactions CASCADE"))
 
     def reject_entry_truncate(connection):
         connection.execute(text("TRUNCATE TABLE ledger_entries"))
