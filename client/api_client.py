@@ -54,8 +54,9 @@ class NKChainClient:
         return self.request("GET", "/health")
 
     # Submits new user credentials to the public registration endpoint. The backend performs validation and password hashing; the CLI only transports the request.
-    def register(self, username: str, password: str):
-        return self.request("POST", "/auth/register", json={"username": username, "password": password})
+    def register(self, username: str, password: str, reset_phrase: str):
+        return self.request("POST", "/auth/register", json={"username": username, "password": password,
+            "reset_phrase": reset_phrase, "reset_phrase_confirmation": reset_phrase})
 
     # Authenticates credentials, installs the returned bearer token on the HTTP client and caches the returned profile. This establishes the authenticated client session used by subsequent requests.
     def login(self, username: str, password: str):
@@ -89,9 +90,26 @@ class NKChainClient:
     def verify_user(self, user_id: int, verified: bool):
         return self.request("PATCH", f"/users/{user_id}/verification", json={"is_verified": verified})
 
-    # Submits an administrator-provisioned password to the backend. The backend hashes it, invalidates existing sessions and records the administrative event.
-    def set_user_password(self, user_id: int, password: str):
-        return self.request("PATCH", f"/users/{user_id}/password", json={"password": password})
+    # Submits a recovery phrase; the backend verifies it and returns a private receipt only when valid.
+    def request_password_recovery(self, username: str, reset_phrase: str):
+        return self.request("POST", "/auth/recovery-requests", json={"username": username, "reset_phrase": reset_phrase})
+
+    # Polls a recovery request using its private receipt. An approved reset token is delivered once to this receipt holder.
+    def recovery_status(self, request_id: int, receipt: str):
+        return self.request("GET", f"/auth/recovery-requests/{request_id}/status", params={"receipt": receipt})
+
+    # Changes the password using the one-time, five-minute reset token; the backend consumes it atomically.
+    def complete_password_reset(self, reset_token: str, new_password: str, confirmation: str):
+        return self.request("POST", "/auth/password-reset", json={"reset_token": reset_token,
+            "new_password": new_password, "password_confirmation": confirmation})
+
+    # Lists pending recovery requests for a verified administrator without returning any recovery secrets.
+    def list_password_reset_requests(self):
+        return self.request("GET", "/admin/password-reset-requests")
+
+    # Approves or rejects a recovery request; the administrator never receives a reset phrase or password.
+    def decide_password_reset(self, request_id: int, approved: bool):
+        return self.request("POST", f"/admin/password-reset-requests/{request_id}/decision", json={"approved": approved})
 
     # Requests creation of an account for the authenticated principal. Ownership is derived by the backend, not supplied by the CLI.
     def create_account(self):
