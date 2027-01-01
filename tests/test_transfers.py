@@ -141,6 +141,11 @@ def test_api_transfer_success_and_duplicate_conflict(client, db):
 
     assert data["status"] == "COMPLETED"
     assert data["reference"] == "unique-api-ref-001"
+    posted_transaction = db.query(LedgerTransaction).filter_by(
+        reference="unique-api-ref-001"
+    ).one()
+    assert posted_transaction.request_hash is not None
+    assert len(posted_transaction.request_hash) == 64
 
     # Reusing the same reference and identical payload returns the original posting.
     duplicate_response = client.post("/transfers/", json=payload)
