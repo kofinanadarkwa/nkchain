@@ -31,7 +31,7 @@ This document records properties that must remain true as NKChain evolves. These
 
 10. **System and customer account identities are mutually exclusive.** A USER account has a customer owner and no system code. A SYSTEM account has no customer owner and must have a system code. Database constraints enforce this distinction.
 
-11. **System funding is balanced and administrator-controlled.** Only a verified administrator may initiate customer funding through the API. The customer-side debit and offsetting `EXTERNAL_FUNDING` system credit use the same asset and amount.
+11. **System funding separates the human actor from the ledger counter-account.** Only a verified administrator may initiate customer funding through the API. The administrator is the authenticated actor, not the owner of or a login identity for `EXTERNAL_FUNDING`. The reserved SYSTEM account has no customer owner (`user_id = NULL`) and is resolved internally by the ledger service; the API caller supplies the customer USER account as the target, not an arbitrary SYSTEM source account. The customer-side debit and offsetting `EXTERNAL_FUNDING` system credit use the same asset and amount. The `ACCOUNT_FUNDED` audit event identifies the administrator separately from the ledger accounts.
 12. **Funding references are idempotent.** A stable funding reference is fingerprint-bound to the customer account, asset and amount. An identical retry returns the original funding transaction; changed payload reuse is rejected.
 13. **Funding is attributable.** Each successful funding transaction has an `ACCOUNT_FUNDED` audit event identifying the administrator, target account, asset, amount, reference and ledger transaction. The audit event and ledger posting commit together.
 
