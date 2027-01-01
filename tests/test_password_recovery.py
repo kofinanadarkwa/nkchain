@@ -115,13 +115,13 @@ def test_admin_approval_delivers_single_use_reset_token_privately(client, db, au
     approved = client.post(f"/admin/password-reset-requests/{body['request_id']}/decision",
         json={"approved":True}, headers=admin_headers)
     assert approved.status_code == 200
-    delivered = client.get(f"/auth/recovery-requests/{body['request_id']}/status",
-        params={"receipt":body["receipt"]})
+    delivered = client.post(f"/auth/recovery-requests/{body['request_id']}/status",
+        json={"receipt":body["receipt"]})
     assert delivered.status_code == 200
     token = delivered.json()["reset_token"]
     assert delivered.json()["expires_in_seconds"] == 300
-    second_delivery = client.get(f"/auth/recovery-requests/{body['request_id']}/status",
-        params={"receipt":body["receipt"]})
+    second_delivery = client.post(f"/auth/recovery-requests/{body['request_id']}/status",
+        json={"receipt":body["receipt"]})
     assert second_delivery.json()["reset_token"] != token
     stale_token = token
     token = second_delivery.json()["reset_token"]
@@ -134,8 +134,8 @@ def test_admin_approval_delivers_single_use_reset_token_privately(client, db, au
     expired = client.post("/auth/password-reset", json={"reset_token":token,
         "new_password":"replacement-password-456", "password_confirmation":"replacement-password-456"})
     assert expired.status_code == 400
-    refreshed_delivery = client.get(f"/auth/recovery-requests/{body['request_id']}/status",
-        params={"receipt":body["receipt"]})
+    refreshed_delivery = client.post(f"/auth/recovery-requests/{body['request_id']}/status",
+        json={"receipt":body["receipt"]})
     token = refreshed_delivery.json()["reset_token"]
     old_token = create_access_token(customer)
     changed = client.post("/auth/password-reset", json={"reset_token":token,
@@ -172,12 +172,26 @@ def test_recovery_requests_enforce_three_per_rolling_24_hours(client, db):
     response = client.post("/auth/recovery-requests", json={"username":user.username,"reset_phrase":PHRASE})
     assert response.status_code == 429
 
+def test_recovery_status_does_not_accept_receipt_in_query_string(client, db):
+    user = User(username="receipt_query_rejected", reset_phrase_hash=hash_password(PHRASE))
+    db.add(user)
+    db.commit()
+    submitted = client.post("/auth/recovery-requests", json={
+        "username": user.username, "reset_phrase": PHRASE
+    }).json()
+    response = client.get(
+        f"/auth/recovery-requests/{submitted['request_id']}/status",
+        params={"receipt": submitted["receipt"]},
+    )
+    assert response.status_code == 405
+
+
 def test_invalid_recovery_receipt_cannot_read_request_status(client, db):
     user = User(username="receipt_owner", reset_phrase_hash=hash_password(PHRASE))
     db.add(user); db.commit()
     submitted = client.post("/auth/recovery-requests", json={"username":user.username,"reset_phrase":PHRASE}).json()
-    response = client.get(f"/auth/recovery-requests/{submitted['request_id']}/status",
-                          params={"receipt":"x"*40})
+    response = client.post(f"/auth/recovery-requests/{submitted['request_id']}/status",
+                           json={"receipt":"x"*40})
     assert response.status_code == 404
 
 # Verifies login attempts against unknown usernames are rate-limited by client network as well.
@@ -303,9 +317,9 @@ def test_approved_recovery_request_expires_and_cannot_mint_another_token(client,
 
     request.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
     db.commit()
-    status_response = client.get(
+    status_response = client.post(
         f"/auth/recovery-requests/{request.id}/status",
-        params={"receipt": submitted["receipt"]},
+        json={"receipt": submitted["receipt"]},
     )
     assert status_response.status_code == 200
     assert status_response.json()["status"] == "EXPIRED"
