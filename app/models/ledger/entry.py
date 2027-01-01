@@ -56,6 +56,10 @@ class LedgerEntry(Base):
         ),
 
         Index(
+            "ix_ledger_entries_transaction_id",
+            "transaction_id",
+        ),
+        Index(
             "ix_ledger_entries_account_asset",
             "account_id",
             "asset_id",
