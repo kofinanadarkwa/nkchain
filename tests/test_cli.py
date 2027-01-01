@@ -41,7 +41,7 @@ def test_interactive_menu_renders_choices_vertically(monkeypatch):
 
     # The centered menu should leave substantial left padding before its first option.
     first_option_line = next(
-        line for line in rendered.splitlines() if "Create profile" in line
+        line for line in rendered.splitlines() if "Create account" in line
     )
     assert len(first_option_line) - len(first_option_line.lstrip()) > 10
 
@@ -97,7 +97,7 @@ def test_guest_home_menu_is_rendered_once(monkeypatch):
 
 # Verifies password recovery is grouped under the existing-account path, not presented as new-user onboarding.
 def test_guest_menu_groups_recovery_under_existing_account(monkeypatch):
-    """Recovery actions appear only after the visitor selects Existing account."""
+    """Recovery actions appear only after the visitor selects Account recovery."""
     from io import StringIO
     from rich.console import Console
 
@@ -122,7 +122,7 @@ def test_guest_menu_groups_recovery_under_existing_account(monkeypatch):
     assert "Account recovery" in rendered
     assert "Submit password recovery request" in rendered
     assert "Check recovery request status" in rendered
-    assert rendered.index("Sign in") < rendered.index("Existing account")
+    assert rendered.index("Sign in") < rendered.index("Account recovery")
     assert rendered.index("Welcome to NKChain") < rendered.index("Existing account")
 
 
@@ -157,6 +157,65 @@ def test_guest_sign_in_is_direct_welcome_action(monkeypatch):
     rendered = output.getvalue()
     assert "Signed in." in rendered
     assert "Account recovery" in rendered
+    assert "Submit password recovery request" not in rendered
+
+
+# Verifies the password-recovery submission option invokes the recovery API rather than sign-in or About.
+def test_guest_recovery_submission_routes_to_recovery_api(monkeypatch):
+    from io import StringIO
+    from rich.console import Console
+
+    output = StringIO()
+    monkeypatch.setattr(cli, "console", Console(file=output, width=110))
+    choices = iter(["3", "1", "demo_user", "a-long-private-recovery-phrase", "0"])
+    monkeypatch.setattr(cli.Prompt, "ask", lambda *args, **kwargs: next(choices))
+    calls = []
+
+    class FakeClient:
+        def health(self):
+            return {"status": "ok"}
+
+        def request_password_recovery(self, username, phrase):
+            calls.append((username, phrase))
+            return {"status": "PENDING"}
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(cli, "NKChainClient", FakeClient)
+    cli._guest_then_dashboard()
+
+    assert calls == [("demo_user", "a-long-private-recovery-phrase")]
+    assert "If the supplied recovery details are valid" in output.getvalue()
+
+
+# Verifies the recovery-status option retrieves the requester's private receipt and checks that request.
+def test_guest_recovery_status_routes_to_status_handler(monkeypatch):
+    from io import StringIO
+    from rich.console import Console
+
+    output = StringIO()
+    monkeypatch.setattr(cli, "console", Console(file=output, width=110))
+    choices = iter(["3", "2", "17", "0"])
+    monkeypatch.setattr(cli.Prompt, "ask", lambda *args, **kwargs: next(choices))
+    monkeypatch.setattr(cli, "get_recovery_receipt", lambda request_id: "private-receipt")
+    checked = []
+    monkeypatch.setattr(
+        cli, "_check_recovery_request",
+        lambda api, request_id, receipt: checked.append((request_id, receipt)),
+    )
+
+    class FakeClient:
+        def health(self):
+            return {"status": "ok"}
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(cli, "NKChainClient", FakeClient)
+    cli._guest_then_dashboard()
+
+    assert checked == [(17, "private-receipt")]
 
 
 # Verifies an unverified user's dashboard does not unnecessarily redraw its home menu after every operation.
@@ -210,7 +269,7 @@ def test_unverified_dashboard_home_menu_is_rendered_once(monkeypatch):
 
     rendered = output.getvalue()
     assert rendered.count("NKChain Customer Dashboard") == 1
-    assert rendered.count("Account status") == 1
+    assert rendered.count("Account pending verification") == 1
     assert "pending_customer" in rendered
     assert "SMOKE" in rendered
 
@@ -262,7 +321,7 @@ def test_unverified_dashboard_rerenders_when_verification_changes(monkeypatch):
     assert cli._dashboard() is False
 
     rendered = output.getvalue()
-    assert rendered.count("NKChain Financial Operations") == 2
+    assert rendered.count("NKChain Customer Dashboard") == 2
     assert "Account pending verification" in rendered
     assert "Available operations" in rendered
     assert "Accounts" in rendered
