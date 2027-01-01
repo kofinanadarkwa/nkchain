@@ -102,7 +102,7 @@ class NKChainClient:
 
     # Polls a recovery request using its private receipt. An approved reset token is delivered once to this receipt holder.
     def recovery_status(self, request_id: int, receipt: str):
-        return self.request("GET", f"/auth/recovery-requests/{request_id}/status", params={"receipt": receipt})
+        return self.request("POST", f"/auth/recovery-requests/{request_id}/status", json={"receipt": receipt})
 
     # Changes the password using the one-time, five-minute reset token; the backend consumes it atomically.
     def complete_password_reset(self, reset_token: str, new_password: str, confirmation: str):
