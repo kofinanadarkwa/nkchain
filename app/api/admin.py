@@ -3,11 +3,13 @@
 # Why this file matters: privileged actions are server-authorized and auditable; admins receive recovery metadata only, never recovery secrets.
 """Verified-administrator operational endpoints."""
 from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from pydantic import BaseModel
+from app.schemas.base import StrictRequestModel
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from app.core.security import require_verified_admin
+from app.core.rate_limit import user_rate_limit
 from app.database.connection import get_db
 from app.models.audit import AuditLog
 from app.models.user import User
@@ -17,9 +19,9 @@ from app.schemas.funding import FundingCreate
 from app.schemas.transfer import TransferResponse
 from app.services.funding_service import fund_user_account
 
-router = APIRouter(prefix="/admin", tags=["Administration"])
+router = APIRouter(prefix="/admin", tags=["Administration"], dependencies=[Depends(user_rate_limit("admin", 30))])
 
-class RecoveryDecision(BaseModel):
+class RecoveryDecision(StrictRequestModel):
     approved: bool
 
 @router.get("/accounts")
@@ -29,7 +31,7 @@ def list_fundable_accounts(db: Session = Depends(get_db), _admin: User = Depends
     return [{"account_id": a.id, "user_id": a.user_id, "username": name, "account_type": a.account_type}
             for a, name in rows]
 
-@router.post("/funding", response_model=TransferResponse)
+@router.post("/funding", response_model=TransferResponse, dependencies=[Depends(user_rate_limit("system_funding", 10))])
 def create_system_funding(payload: FundingCreate, db: Session = Depends(get_db),
                           admin: User = Depends(require_verified_admin)):
     account = db.query(Account).filter(Account.id == payload.account_id).first()
@@ -70,7 +72,7 @@ def list_password_reset_requests(limit: int = Query(default=100, ge=1, le=500),
             for r, username in rows]
 
 @router.post("/password-reset-requests/{request_id}/decision")
-def decide_password_reset(request_id: int, payload: RecoveryDecision,
+def decide_password_reset(payload: RecoveryDecision, request_id: int = Path(gt=0),
         db: Session = Depends(get_db), admin: User = Depends(require_verified_admin)):
     request = (db.query(PasswordResetRequest).filter(PasswordResetRequest.id == request_id)
                .with_for_update().first())

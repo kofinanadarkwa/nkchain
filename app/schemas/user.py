@@ -4,8 +4,9 @@
 """Public user request and response contracts."""
 from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+from app.schemas.base import StrictRequestModel
 
-class UserCreate(BaseModel):
+class UserCreate(StrictRequestModel):
     username: str = Field(min_length=3, max_length=50, pattern=r"^[A-Za-z0-9_.-]+$")
     password: str = Field(min_length=12, max_length=128)
     reset_phrase: str = Field(min_length=20, max_length=256)

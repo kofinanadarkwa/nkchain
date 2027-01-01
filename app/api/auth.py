@@ -5,8 +5,9 @@
 import hashlib
 import secrets
 from datetime import datetime, timedelta, timezone
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
 from pydantic import BaseModel, Field, model_validator
+from app.schemas.base import StrictRequestModel
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from app.core.security import create_access_token, get_current_user, get_token_payload, hash_password, hash_identifier, verify_password
@@ -17,7 +18,7 @@ from app.models.password_reset import PasswordResetRequest
 from app.models.audit import AuditLog
 from app.models.rate_limit import RateLimitBucket
 from app.services.user_service import create_user as create_user_service
-from app.core.rate_limit import enforce_ip_rate_limit
+from app.core.rate_limit import enforce_ip_rate_limit, user_rate_limit
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 LOGIN_FAILURE_LIMIT = 4
@@ -32,7 +33,7 @@ IP_WINDOW_MINUTES = 15
 LOGIN_IP_LIMIT = 10
 RECOVERY_IP_LIMIT = 5
 
-class Registration(BaseModel):
+class Registration(StrictRequestModel):
     username: str = Field(min_length=3, max_length=50, pattern=r"^[A-Za-z0-9_.-]+$")
     password: str = Field(min_length=12, max_length=128)
     reset_phrase: str = Field(min_length=20, max_length=256)
@@ -43,15 +44,15 @@ class Registration(BaseModel):
             raise ValueError("Recovery phrases do not match")
         return self
 
-class Credentials(BaseModel):
+class Credentials(StrictRequestModel):
     username: str = Field(min_length=3, max_length=50)
     password: str = Field(min_length=12, max_length=128)
 
-class RecoveryRequestCreate(BaseModel):
+class RecoveryRequestCreate(StrictRequestModel):
     username: str = Field(min_length=3, max_length=50)
     reset_phrase: str = Field(min_length=1, max_length=256)
 
-class RecoveryPhraseUpdate(BaseModel):
+class RecoveryPhraseUpdate(StrictRequestModel):
     current_password: str = Field(min_length=12, max_length=128)
     reset_phrase: str = Field(min_length=20, max_length=256)
     reset_phrase_confirmation: str = Field(min_length=20, max_length=256)
@@ -61,7 +62,7 @@ class RecoveryPhraseUpdate(BaseModel):
             raise ValueError("Recovery phrases do not match")
         return self
 
-class PasswordChange(BaseModel):
+class PasswordChange(StrictRequestModel):
     reset_token: str = Field(min_length=32, max_length=256)
     new_password: str = Field(min_length=12, max_length=128)
     password_confirmation: str = Field(min_length=12, max_length=128)
@@ -194,7 +195,7 @@ def create_recovery_request(payload: RecoveryRequestCreate, client_request: Requ
             "message": "Save this private receipt. Use it to check the administrator's decision."}
 
 @router.get("/recovery-requests/{request_id}/status")
-def recovery_request_status(request_id: int, client_request: Request,
+def recovery_request_status(client_request: Request, request_id: int = Path(gt=0),
                             receipt: str = Query(min_length=32, max_length=256),
                             db: Session = Depends(get_db)):
     enforce_ip_rate_limit(db, client_request, "recovery-status", 10)
@@ -244,7 +245,7 @@ def reset_password(payload: PasswordChange, client_request: Request, db: Session
     db.commit()
     return {"message": "Password changed. All previous sessions have been invalidated."}
 
-@router.put("/recovery-phrase")
+@router.put("/recovery-phrase", dependencies=[Depends(user_rate_limit("recovery_phrase", 5))])
 def update_recovery_phrase(payload: RecoveryPhraseUpdate, request: Request,
         user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     enforce_ip_rate_limit(db, request, "recovery-phrase", RECOVERY_IP_LIMIT)
@@ -264,16 +265,16 @@ def update_recovery_phrase(payload: RecoveryPhraseUpdate, request: Request,
     db.commit()
     return {"message": "Recovery phrase updated. Sign in again to continue."}
 
-@router.get("/me", response_model=ProfileResponse)
+@router.get("/me", response_model=ProfileResponse, dependencies=[Depends(user_rate_limit("profile", 90))])
 def current_profile(user: User = Depends(get_current_user)):
     return ProfileResponse(id=user.id, username=user.username, role=user.role,
                            is_verified=user.is_verified, is_admin=user.role == "ADMIN")
 
-@router.get("/permissions")
+@router.get("/permissions", dependencies=[Depends(user_rate_limit("permissions", 90))])
 def current_permissions(user: User = Depends(get_current_user)):
     return {"permissions": permissions_for(user)}
 
-@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(user_rate_limit("logout", 30))])
 def logout(payload: dict = Depends(get_token_payload), db: Session = Depends(get_db),
            _user: User = Depends(get_current_user)):
     expires = datetime.fromtimestamp(int(payload["exp"]), timezone.utc)
