@@ -373,3 +373,26 @@ Trade-offs to discuss:
 - A 30-minute login lockout is simple and visible, but can be abused to deny login to a known username. IP throttling, phrase-attempt throttling, monitoring and later MFA are complementary controls.
 - Fixed-window IP throttles are persisted in PostgreSQL so multiple API workers share counters. A production deployment still needs trusted proxy configuration and edge-level rate limiting.
 - The five-minute token starts when the requester retrieves it, not when an administrator approves. This preserves the full recovery window even if the requester is away when approval occurs.
+
+## Why maker-checker approval is not implemented yet
+
+NKChain currently supports administrator-controlled internal funding. I
+deliberately kept the initial authorisation model role-based rather than
+introducing a more complex permission and approval framework.
+
+However, I recognise that in a production settlement platform, allowing one
+administrator to independently initiate financial operations could create an
+unacceptable concentration of authority.
+
+I would extend the design with fine-grained permissions and maker-checker
+approval. The important requirement would be that the approval workflow
+itself preserves transaction atomicity, prevents self-approval and guarantees
+that an approved funding request can only execute once.
+
+I prioritised establishing the underlying ledger correctness, idempotency,
+concurrency protection and auditability first.
+
+This is a deliberate scope and sequencing decision, not a claim that
+maker-checker controls are already implemented. The current funding workflow
+requires a verified administrator and records the actor in the audit log, but
+does not require a second administrator to approve the operation.
