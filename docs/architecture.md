@@ -211,6 +211,17 @@ erDiagram
 
 - A USER account belongs to a user; a SYSTEM account has no user and has a
   unique system code (for example, `EXTERNAL_FUNDING`).
+- The administrator is a human `User` identity, not the owner of the
+  `EXTERNAL_FUNDING` account. The system account has `user_id = NULL` and is
+  identified by its system code; it has no login credentials or interactive
+  session.
+- A verified administrator is authorized to initiate the funding workflow,
+  but this is operational permission, not ownership or unrestricted direct
+  access to the system account. The API resolves the reserved account inside
+  the ledger service. The administrator cannot act as that account or choose
+  an arbitrary SYSTEM account as the funding source. The audit event records
+  the administrator as the actor separately from the ledger account used.
+
 - Accounts do not hold mutable per-asset balance columns. Balances are derived
   from ledger entries: **balance = total debits − total credits**.
 - Every entry has non-negative amounts and exactly one positive side:
@@ -315,34 +326,56 @@ flowchart TD
 
 ## 6. Administrator system funding lifecycle
 
+The administrator identity and the funding ledger account are separate
+entities. The administrator is the authenticated actor who requests the
+operation; `EXTERNAL_FUNDING` is an NKChain-owned SYSTEM account used as the
+accounting counterparty. The administrator is authorized to initiate the
+workflow, not to own, log into or directly operate that system account.
+
 ```mermaid
 flowchart TD
-    UI["Admin selects System funding<br/>account · asset · amount · reference"]
-    LIST["GET /admin/accounts<br/>List USER accounts for admin selection"]
+    ADMIN["Verified administrator identity<br/>User row · ADMIN role"]
+    UI["Interactive System funding menu<br/>choose customer account · asset · amount · reference"]
+    LIST["GET /admin/accounts<br/>List eligible USER accounts"]
     API["POST /admin/funding"]
-    AUTH["Require verified administrator"]
-    SCHEMA["Validate positive Decimal, account ID,<br/>asset symbol and stable reference"]
+    AUTH["API verifies current identity<br/>and verified ADMIN role"]
+    SCHEMA["Validate customer account ID,<br/>positive Decimal, asset and reference"]
     SERVICE["funding_service.fund_user_account()"]
     LOCK["Acquire reference-scoped<br/>PostgreSQL advisory lock"]
     EXIST{"Reference already exists?"}
     MATCH{"Same account, asset and amount?"}
     RETURN["Return existing funding transaction"]
-    LEDGER["ledger_service.fund_account()"]
-    POST["Customer debit + EXTERNAL_FUNDING credit"]
-    AUDIT["Add ACCOUNT_FUNDED audit event<br/>with actor and transaction details"]
+    LEDGER["ledger_service.fund_account()<br/>resolves EXTERNAL_FUNDING internally"]
+    POST["Create balanced postings:<br/>customer debit + system credit"]
+    CUSTOMER["Customer USER account<br/>owned by customer"]
+    SYSTEM["EXTERNAL_FUNDING SYSTEM account<br/>NKChain-owned · user_id = NULL"]
+    AUDIT["ACCOUNT_FUNDED audit event<br/>actor_user_id = administrator"]
     COMMIT["Commit ledger postings + audit atomically"]
     CONFLICT["Reject changed reference payload"]
     FAIL["Reject / rollback"]
 
-    UI --> LIST --> API --> AUTH --> SCHEMA --> SERVICE --> LOCK --> EXIST
+    ADMIN --> UI --> LIST --> API --> AUTH --> SCHEMA --> SERVICE --> LOCK --> EXIST
     EXIST -->|Yes| MATCH
     MATCH -->|Yes| RETURN
     MATCH -->|No| CONFLICT
-    EXIST -->|No| LEDGER --> POST --> AUDIT --> COMMIT
+    EXIST -->|No| LEDGER --> POST
+    POST --> CUSTOMER
+    POST --> SYSTEM
+    CUSTOMER --> AUDIT
+    SYSTEM --> AUDIT
+    AUDIT --> COMMIT
     RETURN --> COMMIT
     AUTH -->|Not verified admin| FAIL
     SCHEMA -->|Invalid input| FAIL
 ```
+
+The API accepts the customer USER account as the target; the caller does not
+supply the system funding account as an account ID. The ledger service resolves
+the reserved `EXTERNAL_FUNDING` account internally and posts the equal
+counter-entry. The administrator's identity is stored as the audit actor
+(`actor_user_id`), while the ledger entries reference the customer and system
+accounts. This keeps authorization and accountability separate from
+accounting ownership.
 
 A funding request is an internal ledger credit, not an external deposit. The
 customer receives a debit and the reserved system account receives an equal
