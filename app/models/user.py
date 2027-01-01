@@ -17,6 +17,9 @@ class User(Base):
     role: Mapped[str] = mapped_column(String(20), default="CUSTOMER", nullable=False)
     is_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    # Retained for compatibility with historical schemas and trusted operator
+    # cleanup scripts. Current authentication decisions use AuthAttempt's
+    # username/action/source-IP buckets, not these account-wide counters.
     failed_login_attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     recovery_phrase_failures: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
