@@ -35,7 +35,7 @@ def _visible_transaction(db: Session, reference: str, user: User):
     return row
 
 
-@router.post("/", response_model=TransferResponse)
+@router.post("/", response_model=TransferResponse, dependencies=[Depends(user_rate_limit("transfer_create", 30))])
 # Verifies sender ownership, delegates transfer invariants and ledger postings to the service, then commits the transaction. It translates idempotency conflicts and validation failures into HTTP responses while preserving atomic rollback.
 def create_transfer_endpoint(payload: TransferCreate, db: Session = Depends(get_db),
                              user: User = Depends(require_verified_user)):
