@@ -251,6 +251,7 @@ def test_verified_dashboard_home_menu_is_rendered_once(monkeypatch, role, is_adm
                     "user:read",
                     "transaction:reverse",
                     "audit:read",
+                    "funding:create",
                 ])
             return {"permissions": permissions}
 
@@ -278,10 +279,12 @@ def test_verified_dashboard_home_menu_is_rendered_once(monkeypatch, role, is_adm
         assert "Asset administration" in rendered
         assert "User administration" in rendered
         assert "Administrative audit log" in rendered
+        assert "System funding" in rendered
     else:
         assert "Asset administration" not in rendered
         assert "User administration" not in rendered
         assert "Administrative audit log" not in rendered
+        assert "System funding" not in rendered
 
 
 

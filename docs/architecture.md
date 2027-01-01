@@ -283,7 +283,44 @@ flowchart TD
 - The CLI uses returned permissions to shape its menu, but the API repeats
   authorization checks on every protected request.
 
-## 6. Administrator reversal and audit lifecycle
+## 6. Administrator system funding lifecycle
+
+```mermaid
+flowchart TD
+    UI["Admin selects System funding<br/>account · asset · amount · reference"]
+    LIST["GET /admin/accounts<br/>List USER accounts for admin selection"]
+    API["POST /admin/funding"]
+    AUTH["Require verified administrator"]
+    SCHEMA["Validate positive Decimal, account ID,<br/>asset symbol and stable reference"]
+    SERVICE["funding_service.fund_user_account()"]
+    LOCK["Acquire reference-scoped<br/>PostgreSQL advisory lock"]
+    EXIST{"Reference already exists?"}
+    MATCH{"Same account, asset and amount?"}
+    RETURN["Return existing funding transaction"]
+    LEDGER["ledger_service.fund_account()"]
+    POST["Customer debit + EXTERNAL_FUNDING credit"]
+    AUDIT["Add ACCOUNT_FUNDED audit event<br/>with actor and transaction details"]
+    COMMIT["Commit ledger postings + audit atomically"]
+    CONFLICT["Reject changed reference payload"]
+    FAIL["Reject / rollback"]
+
+    UI --> LIST --> API --> AUTH --> SCHEMA --> SERVICE --> LOCK --> EXIST
+    EXIST -->|Yes| MATCH
+    MATCH -->|Yes| RETURN
+    MATCH -->|No| CONFLICT
+    EXIST -->|No| LEDGER --> POST --> AUDIT --> COMMIT
+    RETURN --> COMMIT
+    AUTH -->|Not verified admin| FAIL
+    SCHEMA -->|Invalid input| FAIL
+```
+
+A funding request is an internal ledger credit, not an external deposit. The
+customer receives a debit and the reserved system account receives an equal
+credit. The stable reference is fingerprint-bound to the target account,
+asset and amount; the API also records an `ACCOUNT_FUNDED` audit event in the
+same commit as the postings.
+
+## 7. Administrator reversal and audit lifecycle
 
 ```mermaid
 flowchart TD
@@ -327,7 +364,7 @@ with every original debit and credit swapped. The API writes the
 monetary movements; the audit log records who performed the privileged
 operation and why it is attributable.
 
-## 7. Interactive terminal journey
+## 8. Interactive terminal journey
 
 ```mermaid
 flowchart TD
@@ -350,7 +387,7 @@ flowchart TD
     PENDING -->|Sign out| LOGOUT["Request server-side logout<br/>then clear local token"]
     VERIFY -->|Yes| MENU["Build interactive menu<br/>from current permission list"]
     MENU --> CUSTOMER["Customer workflows<br/>accounts · transfers · balances"]
-    MENU --> ADMIN["Admin workflows when permitted<br/>asset/user administration<br/>reversal · audit log"]
+    MENU --> ADMIN["Admin workflows when permitted<br/>asset/user administration<br/>system funding · reversal · audit log"]
     CUSTOMER --> API["Shared HTTPX adapter"]
     ADMIN --> API
     API --> BACKEND["FastAPI independently checks<br/>identity, verification, ownership and role"]
@@ -367,7 +404,8 @@ former direct-command/headless interface is not part of the current design.
 - `app/main.py` — application composition, routers and startup initialization.
 - `app/api/` — HTTP routes, authentication dependencies and commit boundaries.
 - `app/core/security.py` — password hashing, JWT validation and authorization.
-- `app/services/transfer_service.py` — request fingerprinting and idempotency.
+- `app/services/transfer_service.py` — transfer request fingerprinting and idempotency.
+- `app/services/funding_service.py` — administrator funding idempotency and retry safety.
 - `app/services/ledger_service.py` — postings, balances, funding and reversals.
 - `app/models/ledger/` — transaction and entry persistence constraints.
 - `client/main.py`, `client/api_client.py`, `client/session.py` — interactive

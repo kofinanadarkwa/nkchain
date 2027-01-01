@@ -195,6 +195,7 @@ def _dashboard():
                 ("asset:create", "Asset administration"),
                 ("user:read", "User administration"),
                 ("transaction:reverse", "Transaction reversal"),
+                ("funding:create", "System funding"),
                 ("audit:read", "Administrative audit log"),
             ] if perm in permissions]
             menu_options = [(str(i), label) for i, label in enumerate(modules, 1)]
@@ -279,6 +280,33 @@ def _dashboard():
                         symbol = Prompt.ask("Symbol").upper()
                         if Confirm.ask("Deactivate " + symbol + "?", default=False):
                             _show(api.set_asset_active(symbol, False))
+                elif selected == "System funding":
+                    fundable_accounts = api.list_fundable_accounts()
+                    _show(fundable_accounts, "Customer accounts eligible for funding")
+                    if not fundable_accounts:
+                        console.print("[yellow]No customer accounts are available for funding.[/yellow]")
+                        continue
+                    account_id = IntPrompt.ask("Customer account ID")
+                    selected_account = next(
+                        (row for row in fundable_accounts if row["account_id"] == account_id),
+                        None,
+                    )
+                    if selected_account is None:
+                        console.print("[red]Choose an account ID from the displayed customer account list.[/red]")
+                        continue
+                    asset = Prompt.ask("Registered asset symbol").strip().upper()
+                    amount = Prompt.ask("Funding amount")
+                    reference = Prompt.ask("Unique funding reference", default="funding-" + str(uuid4()))
+                    _show({
+                        "account_id": account_id,
+                        "customer": selected_account["username"],
+                        "asset": asset,
+                        "amount": amount,
+                        "reference": reference,
+                        "source": "EXTERNAL_FUNDING system account",
+                    }, "System funding review")
+                    if Confirm.ask("Post this funding transaction?", default=False):
+                        _show(api.fund_user_account(account_id, asset, amount, reference))
                 elif selected == "Transaction reversal":
                     txid = IntPrompt.ask("Original transaction ID")
                     ref = Prompt.ask("Unique reversal reference", default="reversal-" + str(uuid4()))

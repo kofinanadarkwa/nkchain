@@ -80,7 +80,7 @@ Password provisioning increments users.token_version. Tokens issued with the pre
 
 ### Permission groups
 
-The permissions endpoint returns the capabilities for the current principal. Unverified accounts receive profile access only. Verified customers receive account, transfer, balance, asset-read and transaction-read capabilities. Verified administrators additionally receive asset mutation, user administration, audit-read and reversal capabilities.
+The permissions endpoint returns the capabilities for the current principal. Unverified accounts receive profile access only. Verified customers receive account, transfer, balance, asset-read and transaction-read capabilities. Verified administrators additionally receive asset mutation, user administration, system funding, audit-read and reversal capabilities.
 
 Route dependencies are the final authority; a client-side permission list is never an access-control substitute.
 
@@ -113,9 +113,11 @@ Total debit equals total credit. Balances and transaction equality are evaluated
 
 Database constraints ensure each entry has non-negative values and exactly one positive side. The ledger service validates transaction-level balance before the API commit boundary. A PostgreSQL append-only trigger rejects updates and deletes of ledger entries. This preserves historical evidence of what was posted.
 
-### Funding
+### Administrator system funding
 
-The ledger service supports funding through EXTERNAL_FUNDING: the customer receives a debit and the system account receives the matching credit. This is an internal ledger operation. The current public API does not expose a general-purpose funding endpoint. The root-level `funding_smoke_test.py` is a development-only helper with fixed account, asset and reference values; it uses `DATABASE_URL` and must only be run against a deliberately prepared disposable database. See [the demo runbook](demo-runbook.md) for its required setup and safety checks.
+A verified administrator can inspect eligible USER accounts through `GET /admin/accounts` and initiate customer-account funding through the interactive **System funding** menu. The UI displays account IDs with usernames, then submits a request to `POST /admin/funding`; the API independently requires a verified administrator and accepts only USER accounts. The service routes the operation through the existing `fund_account()` ledger mechanism: the customer receives a debit and the reserved `EXTERNAL_FUNDING` system account receives the matching credit. Both postings balance per asset and commit atomically with an `ACCOUNT_FUNDED` audit event identifying the administrator, customer account, amount, asset, reference and transaction ID.
+
+Funding references are fingerprint-bound to the account, asset and amount and protected by a transaction-scoped PostgreSQL advisory lock. An identical retry returns the original transaction; reusing the reference with a changed payload returns HTTP 409. New funding requires an active registered asset and valid configured precision. This is an internal ledger funding mechanism, not an external bank, blockchain or custody-provider integration.
 
 ## 7. Transfer execution, retries and concurrency
 
@@ -171,6 +173,8 @@ The OpenAPI document is available at /docs when the backend is running.
 | GET/POST /transfers/ | List/create transfers | Verified user |
 | GET /transfers/{reference} | Participant-visible transaction postings | Verified participant |
 | POST /transfers/{id}/reverse | Compensating reversal | Verified admin |
+| GET /admin/accounts | List customer USER accounts for funding selection | Verified admin |
+| POST /admin/funding | Credit a customer account through EXTERNAL_FUNDING | Verified admin |
 | GET /admin/audit-logs | Read audit trail | Verified admin |
 
 Transaction inspection is participant-scoped. Internal system-account identifiers are not exposed in the posting response.
@@ -228,7 +232,7 @@ The test connection module checks the expected test database name and compares i
 
 - python -m scripts.provision_admin: interactively create or elevate a verified administrator using trusted local database access. It hashes the password and increments token_version.
 - python -m scripts.set_user_password: set credentials for an existing user without changing role or verification. It also increments token_version.
-- python funding_smoke_test.py: development smoke test for the internal funding workflow; review the script and environment before running.
+- The interactive System funding menu is the supported administrator entry point for the internal funding workflow. The root-level funding smoke helper remains a development-only low-level service test.
 
 These are privileged operator actions. Run them only in the intended environment with protected database and signing-secret configuration.
 

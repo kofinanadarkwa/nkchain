@@ -76,6 +76,7 @@ nkchain/
 |   |   |-- __init__.py
 |   |   |-- account.py
 |   |   |-- asset.py
+|   |   |-- funding.py
 |   |   |-- transfer.py
 |   |   |-- user.py
 |   |-- services/
@@ -83,6 +84,7 @@ nkchain/
 |       |-- account_service.py
 |       |-- asset_service.py
 |       |-- ledger_service.py
+|       |-- funding_service.py
 |       |-- transfer_service.py
 |       |-- user_service.py
 |
@@ -136,6 +138,7 @@ nkchain/
     |-- test_initialization.py
     |-- test_ledger.py
     |-- test_transfers.py
+    |-- test_funding.py
     |-- test_users.py
 
 Notes

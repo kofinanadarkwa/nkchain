@@ -1,6 +1,6 @@
 # NKChain Engineering and Financial Invariants
 
-Last reviewed: 29 December 2026
+Last reviewed: 31 December 2026
 Scope: current repository implementation on the main branch.
 
 This document records properties that must remain true as NKChain evolves. These are system constraints, not a description of every feature or a substitute for tests. When implementation changes, update the relevant tests and this document together.
@@ -31,67 +31,69 @@ This document records properties that must remain true as NKChain evolves. These
 
 10. **System and customer account identities are mutually exclusive.** A USER account has a customer owner and no system code. A SYSTEM account has no customer owner and must have a system code. Database constraints enforce this distinction.
 
-11. **System funding is balanced.** Funding through the internal `EXTERNAL_FUNDING` workflow records the customer-side debit and the offsetting system-side credit for the same asset and amount.
+11. **System funding is balanced and administrator-controlled.** Only a verified administrator may initiate customer funding through the API. The customer-side debit and offsetting `EXTERNAL_FUNDING` system credit use the same asset and amount.
+12. **Funding references are idempotent.** A stable funding reference is fingerprint-bound to the customer account, asset and amount. An identical retry returns the original funding transaction; changed payload reuse is rejected.
+13. **Funding is attributable.** Each successful funding transaction has an `ACCOUNT_FUNDED` audit event identifying the administrator, target account, asset, amount, reference and ledger transaction. The audit event and ledger posting commit together.
 
 ## 2. Transfer identity, idempotency and concurrency
 
-12. **A transfer reference identifies one request.** The normalized sender account, receiver account, asset symbol and amount are fingerprinted and stored with the transfer.
+14. **A transfer reference identifies one request.** The normalized sender account, receiver account, asset symbol and amount are fingerprinted and stored with the transfer.
 
-13. **An identical retry must not move funds twice.** Reusing a reference with the same normalized request returns the existing transaction. Reusing it with a different request payload is rejected as an idempotency conflict.
+15. **An identical retry must not move funds twice.** Reusing a reference with the same normalized request returns the existing transaction. Reusing it with a different request payload is rejected as an idempotency conflict.
 
-14. **Concurrent requests using the same transfer reference are serialized.** A PostgreSQL transaction-scoped advisory lock is acquired before the existing transaction is checked. The unique reference constraint remains a final database safeguard.
+16. **Concurrent requests using the same transfer reference are serialized.** A PostgreSQL transaction-scoped advisory lock is acquired before the existing transaction is checked. The unique reference constraint remains a final database safeguard.
 
-15. **Account locks are acquired in deterministic order.** Transfers lock participating accounts by ascending account ID before checking the sender's ledger-derived balance. This reduces deadlock risk and ensures the spend check observes preceding committed operations.
+17. **Account locks are acquired in deterministic order.** Transfers lock participating accounts by ascending account ID before checking the sender's ledger-derived balance. This reduces deadlock risk and ensures the spend check observes preceding committed operations.
 
-16. **Insufficient funds must prevent the posting.** The balance check occurs after the relevant account locks are acquired. A failed check must leave no committed transaction header or ledger entries.
+18. **Insufficient funds must prevent the posting.** The balance check occurs after the relevant account locks are acquired. A failed check must leave no committed transaction header or ledger entries.
 
-17. **A transfer cannot be a self-transfer.** Sender and receiver account IDs must differ.
+19. **A transfer cannot be a self-transfer.** Sender and receiver account IDs must differ.
 
 ## 3. Reversal and audit integrity
 
-18. **A reversal never rewrites the original transaction.** It creates a new compensating transaction whose entries swap the original debit and credit values.
+20. **A reversal never rewrites the original transaction.** It creates a new compensating transaction whose entries swap the original debit and credit values.
 
-19. **Only a completed transaction with ledger entries can be reversed.** The reversal operation locks the original transaction before checking reversal state and acquiring affected account locks.
+21. **Only a completed transaction with ledger entries can be reversed.** The reversal operation locks the original transaction before checking reversal state and acquiring affected account locks.
 
-20. **An original transaction can have at most one reversal.** The unique `reversal_of_id` constraint is the database-level safeguard.
+22. **An original transaction can have at most one reversal.** The unique `reversal_of_id` constraint is the database-level safeguard.
 
-21. **A reversal retry is reference-sensitive.** Retrying with the existing reversal reference returns that reversal. A different reference for an already-reversed transaction is rejected.
+23. **A reversal retry is reference-sensitive.** Retrying with the existing reversal reference returns that reversal. A different reference for an already-reversed transaction is rejected.
 
-22. **A reversal must not create an unsupported negative customer balance.** Before compensating postings are written, the service checks the customer balances that would be reduced by the reversal.
+24. **A reversal must not create an unsupported negative customer balance.** Before compensating postings are written, the service checks the customer balances that would be reduced by the reversal.
 
-23. **A reversal and its audit event commit together.** The API records the administrator action in the same database transaction as the compensating postings. Audit records explain administrative activity; they are not ledger entries.
+25. **A reversal and its audit event commit together.** The API records the administrator action in the same database transaction as the compensating postings. Audit records explain administrative activity; they are not ledger entries.
 
 ## 4. Identity, authentication and authorization
 
-24. **Passwords are never stored in plaintext.** Persist password hashes generated and verified through the configured password-hashing library.
+26. **Passwords are never stored in plaintext.** Persist password hashes generated and verified through the configured password-hashing library.
 
-25. **JWTs identify sessions; they do not independently grant authority.** Each authenticated request resolves the subject to the current database user. Current role and verification state govern authorization.
+27. **JWTs identify sessions; they do not independently grant authority.** Each authenticated request resolves the subject to the current database user. Current role and verification state govern authorization.
 
-26. **Authentication tokens are time-limited and individually identifiable.** Tokens carry an expiry and a unique `jti`; malformed, expired or invalidly signed tokens are rejected.
+28. **Authentication tokens are time-limited and individually identifiable.** Tokens carry an expiry and a unique `jti`; malformed, expired or invalidly signed tokens are rejected.
 
-27. **Revoked sessions stay revoked.** Logout records the token `jti` server-side. A revoked token must not authenticate again before its natural expiry.
+29. **Revoked sessions stay revoked.** Logout records the token `jti` server-side. A revoked token must not authenticate again before its natural expiry.
 
-28. **Credential provisioning invalidates older sessions.** Incrementing a user's `token_version` invalidates tokens issued with an earlier version.
+30. **Credential provisioning invalidates older sessions.** Incrementing a user's `token_version` invalidates tokens issued with an earlier version.
 
-29. **Unverified users cannot perform verified-customer operations.** Administrator operations require both a verified user and the ADMIN role. These checks are enforced by backend dependencies, not by whether a CLI menu item is visible.
+31. **Unverified users cannot perform verified-customer operations.** Administrator operations require both a verified user and the ADMIN role. These checks are enforced by backend dependencies, not by whether a CLI menu item is visible.
 
-30. **Account ownership is checked by the backend.** A caller cannot access or move funds from another user's account merely by supplying its identifier.
+32. **Account ownership is checked by the backend.** A caller cannot access or move funds from another user's account merely by supplying its identifier.
 
-31. **Transaction history is participant-scoped.** A user may inspect a transaction only when one of its ledger accounts belongs to that user. Internal SYSTEM account identifiers are not exposed as customer account identifiers in transaction postings.
+33. **Transaction history is participant-scoped.** A user may inspect a transaction only when one of its ledger accounts belongs to that user. Internal SYSTEM account identifiers are not exposed as customer account identifiers in transaction postings.
 
-32. **Administrative actions are auditable.** Sensitive administrator workflows create audit records identifying the actor, action, target and relevant structured details. Audit access is restricted to verified administrators.
+34. **Administrative actions are auditable.** Sensitive administrator workflows create audit records identifying the actor, action, target and relevant structured details. Audit access is restricted to verified administrators.
 
 ## 5. Layering and transaction ownership
 
-33. **The interactive client is an API consumer.** It uses the shared HTTP client and must not access PostgreSQL or import backend service logic to perform business operations.
+35. **The interactive client is an API consumer.** It uses the shared HTTP client and must not access PostgreSQL or import backend service logic to perform business operations.
 
-34. **The API is the HTTP and transaction boundary.** It authenticates callers, enforces authorization and ownership, validates request/response contracts, maps failures to HTTP responses, and owns commit/rollback decisions.
+36. **The API is the HTTP and transaction boundary.** It authenticates callers, enforces authorization and ownership, validates request/response contracts, maps failures to HTTP responses, and owns commit/rollback decisions.
 
-35. **Services own reusable business rules.** Financial services validate and coordinate domain operations but flush rather than committing or rolling back the caller's session. This allows the API to commit related financial and audit changes atomically.
+37. **Services own reusable business rules.** Financial services validate and coordinate domain operations but flush rather than committing or rolling back the caller's session. This allows the API to commit related financial and audit changes atomically.
 
-36. **Database constraints are a final integrity boundary.** Application validation improves errors and control flow; it does not replace relational constraints, uniqueness rules or the append-only ledger trigger.
+38. **Database constraints are a final integrity boundary.** Application validation improves errors and control flow; it does not replace relational constraints, uniqueness rules or the append-only ledger trigger.
 
-37. **Schema changes are managed through Alembic.** Do not rely on application startup's ORM metadata creation to evolve an existing database. Rehearse migrations against a backup or restored copy and follow the migration runbook.
+39. **Schema changes are managed through Alembic.** Do not rely on application startup's ORM metadata creation to evolve an existing database. Rehearse migrations against a backup or restored copy and follow the migration runbook.
 
 ## 6. Change discipline
 

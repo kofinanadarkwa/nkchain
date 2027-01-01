@@ -13,7 +13,7 @@ The FastAPI backend is authoritative for identity, authorization, account owners
 - Transfer idempotency bound to a normalized request fingerprint.
 - PostgreSQL advisory locks for same-reference retries and ordered row locks for spend checks.
 - Append-only ledger protection and linked compensating reversals.
-- Administrator verification, asset management, password provisioning and audit logs.
+- Administrator verification, asset management, system funding through `EXTERNAL_FUNDING`, password provisioning and audit logs.
 - Rich interactive terminal dashboard using one shared HTTPX API adapter.
 - Alembic migrations, isolated PostgreSQL tests and legacy-schema migration verification.
 
@@ -111,7 +111,7 @@ The suite covers backend behavior, security and permissions, ledger and transfer
 ## Documentation map
 
 - docs/NKCHAIN_MANUAL.md — setup, architecture, workflows, API behavior, security, accounting and operations.
-- docs/demo-runbook.md — UI-first end-to-end demonstration, with environment setup, the limited local funding bootstrap, concurrency tests and PostgreSQL verification.
+- docs/demo-runbook.md — UI-first end-to-end demonstration, including administrator system funding, concurrency tests and PostgreSQL verification.
 - docs/interview-walkthrough.md — architecture, financial invariants, security, PostgreSQL decisions, concurrency controls, trade-offs and a timed engineering presentation.
 - docs/README.md — documentation index.
 - docs/database-migration-runbook.md — backup, rehearsal, upgrade, validation and recovery.
