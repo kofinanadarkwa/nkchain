@@ -94,7 +94,7 @@ def test_operator_admin_provisioning_invalidates_old_sessions(client, db):
     app.dependency_overrides.pop(get_current_user, None)
     assert client.get("/auth/me", headers=old_headers).status_code == 200
 
-    provision_admin(db, user.username, "new-admin-password-123")
+    provision_admin(db, user.username, "new-admin-password-123", confirm_existing=True)
     db.commit()
 
     assert client.get("/auth/me", headers=old_headers).status_code == 401
