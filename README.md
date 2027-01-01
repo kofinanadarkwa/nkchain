@@ -39,7 +39,7 @@ The client never imports backend services or connects directly to PostgreSQL. AP
 - Account rows are locked in ascending ID order before spend checks.
 - A transfer reference is bound to a normalized request fingerprint.
 - The API independently enforces identity, verification, role and ownership.
-- Password provisioning increments token_version, invalidating older JWTs.
+- Trusted local operator credential maintenance and completed password recovery increment token_version, invalidating older JWTs.
 - Administrative audit records are separate from financial ledger entries.
 
 See Invariants.txt and docs/NKCHAIN_MANUAL.md for the detailed design.
