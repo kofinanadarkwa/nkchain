@@ -318,6 +318,19 @@ def verify_guards(engine) -> None:
                 "exceeds asset precision",
             )
 
+    def reject_unknown_transaction_status(connection):
+        connection.execute(text("""
+            INSERT INTO ledger_transactions (reference, status, created_at)
+            VALUES ('LG-UNKNOWN-' || md5(random()::text), 'SETTLED', now())
+        """))
+
+    _expect_database_rejection(
+        engine,
+        reject_unknown_transaction_status,
+        "a transaction with an unknown status value",
+        "check_transaction_status",
+    )
+
     def reject_completed_header_without_entries(connection):
         connection.execute(text("""
             INSERT INTO ledger_transactions (reference, status, created_at)
