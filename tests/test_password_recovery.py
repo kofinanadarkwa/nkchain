@@ -13,6 +13,13 @@ from app.core.security import get_current_user
 
 PHRASE = "correct horse battery staple with extra words"
 
+
+def provision_registration_admin(db, username="registration_bootstrap_admin"):
+    """Create the verified operator identity required before customer signup tests."""
+    from scripts.provision_admin import provision_admin
+    provision_admin(db, username, "bootstrap-password-123")
+    db.commit()
+
 def test_login_locks_after_four_consecutive_failures_and_unlocks_after_timeout(client, db):
     user = User(username="lockout_customer", password_hash=hash_password("correct-password-123"))
     db.add(user); db.commit(); db.refresh(user)
@@ -31,6 +38,7 @@ def test_login_locks_after_four_consecutive_failures_and_unlocks_after_timeout(c
     assert unlocked.status_code == 200
 
 def test_registration_persists_only_hashed_recovery_phrase(client, db):
+    provision_registration_admin(db)
     response = client.post("/auth/register", json={"username":"phrase_signup",
         "password":"correct-password-123", "reset_phrase":PHRASE,
         "reset_phrase_confirmation":PHRASE})
@@ -51,6 +59,7 @@ def test_recovery_phrase_minimum_is_ten_characters_for_registration_and_updates(
     })
     assert rejected.status_code == 422
 
+    provision_registration_admin(db)
     accepted = client.post("/auth/register", json={
         "username": "ten_char_phrase_signup",
         "password": "correct-password-123",
@@ -189,7 +198,8 @@ def test_existing_user_can_enroll_recovery_phrase_with_current_password(client, 
     assert user.token_version == 1
     assert client.get("/auth/me", headers=headers).status_code == 401
 
-def test_registration_ip_rate_limit(client):
+def test_registration_ip_rate_limit(client, db):
+    provision_registration_admin(db)
     for index in range(5):
         response = client.post("/auth/register", json={
             "username":f"ip_registered_{index}",
