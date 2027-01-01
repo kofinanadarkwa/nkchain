@@ -1,18 +1,21 @@
 # NKCHAIN FILE SUMMARY
 # Purpose: User registration and response contracts.
-# Why this file matters: validates public identity input and restricts serialization to fields safe for clients.
-# Keep this module within its layer; cross-layer policy belongs at the owning boundary.
-
-"""Public user request and response contracts; credential hashes are never exposed."""
+# Why this file matters: recovery credentials are accepted at registration but never serialized back to clients.
+"""Public user request and response contracts."""
 from datetime import datetime
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-# Validates public user registration input, restricting usernames to a predictable character set and requiring a sufficiently long password before service logic runs.
 class UserCreate(BaseModel):
     username: str = Field(min_length=3, max_length=50, pattern=r"^[A-Za-z0-9_.-]+$")
     password: str = Field(min_length=12, max_length=128)
+    reset_phrase: str = Field(min_length=20, max_length=256)
+    reset_phrase_confirmation: str = Field(min_length=20, max_length=256)
+    @model_validator(mode="after")
+    def phrases_match(self):
+        if self.reset_phrase != self.reset_phrase_confirmation:
+            raise ValueError("Recovery phrases do not match")
+        return self
 
-# Defines the user fields safe to serialize to clients. It deliberately excludes password hashes and other authentication internals.
 class UserResponse(BaseModel):
     id: int
     username: str
