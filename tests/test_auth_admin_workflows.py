@@ -78,38 +78,8 @@ def test_verified_admin_can_verify_user_and_audit_action(client, db, auth_header
     assert logs.json()[0]["action"] == "USER_VERIFICATION_CHANGED"
     admin_permissions = client.get("/auth/permissions", headers=headers).json()["permissions"]
     assert "funding:create" in admin_permissions
-
-
-# Verifies an administrator password reset increments token_version and invalidates previously issued sessions.
-def test_admin_password_provisioning_revokes_existing_sessions(client, db, auth_headers):
-    admin = make_user(db, "password_reset_admin", role="ADMIN")
-    customer = make_user(db, "password_reset_customer")
-    customer.password_hash = hash_password("old-password-123")
-    db.commit()
-    app.dependency_overrides.pop(get_current_user, None)
-    admin_headers = auth_headers(admin)
-    old_customer_headers = auth_headers(customer)
-
-    before = client.get("/auth/me", headers=old_customer_headers)
-    assert before.status_code == 200
-    reset = client.patch(
-        f"/users/{customer.id}/password",
-        json={"password": "new-password-456"},
-        headers=admin_headers,
-    )
-    assert reset.status_code == 200
-    after = client.get("/auth/me", headers=old_customer_headers)
-    assert after.status_code == 401
-
-    login = client.post(
-        "/auth/login",
-        json={"username": customer.username, "password": "new-password-456"},
-    )
-    assert login.status_code == 200
-    assert client.get(
-        "/auth/me",
-        headers={"Authorization": f"Bearer {login.json()['access_token']}"},
-    ).status_code == 200
+    assert "password-reset:review" in admin_permissions
+    assert "user:credentials" not in admin_permissions
 
 
 # Verifies trusted local administrator provisioning invalidates all earlier sessions for the affected user.

@@ -18,9 +18,11 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.prompt import Prompt, Confirm, IntPrompt
 from rich.table import Table
+from rich.text import Text
 
 from client.api_client import NKChainClient, APIError
-from client.session import get_token, save_token, clear_token
+from client.session import (get_token, save_token, clear_token, save_recovery_receipt,
+                             get_recovery_receipt, clear_recovery_receipt)
 
 console = Console()
 
@@ -38,7 +40,7 @@ def _show(value, title="NKChain"):
             key: value.get(key)
             for key in ("id", "reference", "status", "created_at", "reversal_of_id")
         }
-        console.print(Panel.fit(str(summary), title="Transaction", border_style="cyan"))
+        console.print(Panel.fit(Text(str(summary)), title="Transaction", border_style="cyan"))
         table = Table(title="Ledger postings", show_lines=True)
         table.add_column("Entry ID", justify="right")
         table.add_column("Account", justify="right")
@@ -49,16 +51,16 @@ def _show(value, title="NKChain"):
         for entry in value["entries"]:
             account_id = entry.get("account_id")
             table.add_row(
-                str(entry["entry_id"]),
-                str(account_id) if account_id is not None else "System",
-                str(entry["account_type"]),
-                str(entry["asset"]),
-                str(entry["debit"]),
-                str(entry["credit"]),
+                Text(str(entry["entry_id"])),
+                Text(str(account_id) if account_id is not None else "System"),
+                Text(str(entry["account_type"])),
+                Text(str(entry["asset"])),
+                Text(str(entry["debit"])),
+                Text(str(entry["credit"])),
             )
         console.print(table)
         return
-    console.print(Panel.fit(str(value), title=title, border_style="cyan"))
+    console.print(Panel.fit(Text(str(value)), title=title, border_style="cyan"))
 
 
 # Validates a user's selection against the displayed options and optionally renders the menu. It centralizes navigation input so invalid choices cannot dispatch arbitrary actions.
@@ -98,6 +100,28 @@ def _menu(
         console.print("[yellow]Choose a displayed option.[/yellow]")
 
 
+# Completes an approved password reset while keeping the private receipt in the OS credential manager until the password change succeeds.
+def _check_recovery_request(api, request_id: int, receipt: str):
+    state = api.recovery_status(request_id, receipt)
+    while state.get("status") == "PENDING":
+        _show(state, "Recovery request")
+        if not Confirm.ask("Still pending. Check again?", default=True):
+            return
+        state = api.recovery_status(request_id, receipt)
+    if state.get("reset_token"):
+        new_password = Prompt.ask("New password", password=True)
+        confirmation = Prompt.ask("Confirm new password", password=True)
+        if new_password != confirmation:
+            console.print("[red]Passwords do not match. Check the request again to rotate and retrieve a fresh token.[/red]")
+            return
+        api.complete_password_reset(state["reset_token"], new_password, confirmation)
+        clear_recovery_receipt(request_id)
+        console.print("[green]Password changed. Sign in with the new password.[/green]")
+    elif state.get("status") in ("REJECTED", "EXPIRED"):
+        clear_recovery_receipt(request_id)
+        console.print(Text(f"The recovery request is {state['status'].lower()}. Submit a new request if needed.", style="yellow"))
+
+
 # Runs the unauthenticated welcome flow, supports registration or sign-in, persists a successful login token, and then enters the authenticated dashboard. It keeps guest actions separate from verified financial operations.
 def _guest_then_dashboard():
     api = NKChainClient()
@@ -111,6 +135,8 @@ def _guest_then_dashboard():
                     ("1", "Create profile"),
                     ("2", "Sign in"),
                     ("3", "About"),
+                    ("4", "Recover password"),
+                    ("5", "Check password reset request"),
                     ("0", "Exit"),
                 ],
                 render=render_menu,
@@ -120,19 +146,62 @@ def _guest_then_dashboard():
             if choice == "3":
                 _show("Balances are derived from double-entry ledger postings. Transfers are atomic and use stable idempotency references.", "About NKChain")
                 continue
+            if choice == "5":
+                request_id = IntPrompt.ask("Recovery request ID")
+                receipt = get_recovery_receipt(request_id)
+                if not receipt:
+                    console.print("[yellow]No private receipt for that request is stored in this OS credential manager.[/yellow]")
+                    receipt = Prompt.ask("Enter the private recovery receipt", password=True)
+                    if not receipt:
+                        continue
+                try:
+                    _check_recovery_request(api, request_id, receipt)
+                except (APIError, RuntimeError, ValueError) as exc:
+                    console.print(Text(str(exc), style="red"))
+                continue
+            if choice == "4":
+                username = Prompt.ask("Username").strip()
+                phrase = Prompt.ask("Password reset phrase", password=True)
+                try:
+                    submitted = api.request_password_recovery(username, phrase)
+                    if "request_id" not in submitted:
+                        console.print("[yellow]If the supplied recovery details are valid, a request can be submitted.[/yellow]")
+                        continue
+                    request_id = submitted["request_id"]
+                    receipt = submitted["receipt"]
+                    try:
+                        save_recovery_receipt(request_id, receipt)
+                        console.print("[green]Recovery request submitted. Its private receipt is saved in the OS credential manager; administrators cannot see it.[/green]")
+                    except RuntimeError:
+                        console.print("[yellow]Recovery request submitted, but the OS credential store is unavailable. Keep this private receipt safe:[/yellow]")
+                        console.print(Text(receipt))
+                    console.print(f"Request ID: {request_id}")
+                    if Confirm.ask("Check the administrator's decision now?", default=True):
+                        _check_recovery_request(api, request_id, receipt)
+                except (APIError, RuntimeError, ValueError) as exc:
+                    console.print(Text(str(exc), style="red"))
+                continue
             username = Prompt.ask("Username").strip()
             password = Prompt.ask("Password", password=True)
             try:
                 if choice == "1":
-                    api.register(username, password)
-                    console.print("[green]Profile created. Administrator verification is required before financial operations.[/green]")
+                    phrase = Prompt.ask("Create a private password reset phrase (at least 20 characters)", password=True)
+                    phrase_confirm = Prompt.ask("Confirm password reset phrase", password=True)
+                    if phrase != phrase_confirm:
+                        console.print("[red]Recovery phrases do not match.[/red]")
+                        continue
+                    if len(phrase) < 20:
+                        console.print("[red]Recovery phrase must contain at least 20 characters.[/red]")
+                        continue
+                    api.register(username, password, phrase)
+                    console.print("[green]Profile created. Store your recovery phrase securely. Administrators cannot retrieve it.[/green]")
                 else:
                     result = api.login(username, password)
                     save_token(result["access_token"])
                     console.print("[green]Signed in. Session stored in the OS credential manager.[/green]")
                     break
             except (APIError, RuntimeError, ValueError) as exc:
-                console.print(f"[red]{exc}[/red]")
+                console.print(Text(str(exc), style="red"))
     finally:
         api.close()
     _dashboard()
@@ -154,8 +223,8 @@ def _dashboard():
         while True:
             if render_menu:
                 console.print(Panel(
-                    f"Welcome, {user['username']} | "
-                    f"{'VERIFIED' if user['is_verified'] else 'PENDING VERIFICATION'}",
+                    Text(f"Welcome, {user['username']} | "
+                         f"{'VERIFIED' if user['is_verified'] else 'PENDING VERIFICATION'}"),
                     title="NKChain Financial Operations",
                 ))
             if not user["is_verified"]:
@@ -194,6 +263,7 @@ def _dashboard():
                 ("balance:read", "Balances"),
                 ("asset:create", "Asset administration"),
                 ("user:read", "User administration"),
+                ("password-reset:review", "Password recovery requests"),
                 ("transaction:reverse", "Transaction reversal"),
                 ("funding:create", "System funding"),
                 ("audit:read", "Administrative audit log"),
@@ -211,11 +281,30 @@ def _dashboard():
             render_menu = False
             if choice == "0":
                 try: api.logout()
-                except (APIError, RuntimeError, ValueError) as exc: console.print(f"[yellow]Revocation warning: {exc}[/yellow]")
+                except (APIError, RuntimeError, ValueError) as exc: console.print(Text(f"Revocation warning: {exc}", style="yellow"))
                 clear_token()
                 return False
             if choice.upper() == "P":
-                _show({"user":user,"permissions":permissions},"Profile and security")
+                action = _menu("Profile and security", [
+                    ("1", "View profile and permissions"),
+                    ("2", "Set or update recovery phrase"),
+                    ("0", "Back"),
+                ])
+                if action == "1":
+                    _show({"user":user,"permissions":permissions},"Profile and security")
+                elif action == "2":
+                    current_password = Prompt.ask("Current password", password=True)
+                    phrase = Prompt.ask("New private recovery phrase (at least 20 characters)", password=True)
+                    confirmation = Prompt.ask("Confirm recovery phrase", password=True)
+                    if phrase != confirmation:
+                        console.print("[red]Recovery phrases do not match.[/red]")
+                    elif len(phrase) < 20:
+                        console.print("[red]Recovery phrase must contain at least 20 characters.[/red]")
+                    elif Confirm.ask("Save this recovery phrase and invalidate existing sessions?", default=False):
+                        _show(api.update_recovery_phrase(current_password, phrase), "Recovery phrase")
+                        clear_token()
+                        console.print("[yellow]Sign in again with your password.[/yellow]")
+                        return False
                 continue
             try: selected=modules[int(choice)-1]
             except (ValueError,IndexError):
@@ -319,7 +408,6 @@ def _dashboard():
                         "User administration",
                         [
                             ("1", "Change user verification"),
-                            ("2", "Provision user password"),
                             ("0", "Back"),
                         ],
                     )
@@ -328,25 +416,19 @@ def _dashboard():
                         verified = Confirm.ask("Set verified?", default=True)
                         if Confirm.ask(f"Set user {uid} verified={verified}?", default=False):
                             _show(api.verify_user(uid, verified))
-                    elif action == "2":
-                        uid = IntPrompt.ask("User ID")
-                        password = Prompt.ask(
-                            "New password (minimum 12 characters)",
-                            password=True
-                        )
-                        confirmation = Prompt.ask("Confirm new password", password=True)
-                        if password != confirmation:
-                            console.print("[red]Passwords do not match.[/red]")
-                        elif len(password) < 12 or len(password) > 128:
-                            console.print("[red]Password must contain 12–128 characters.[/red]")
-                        elif Confirm.ask(
-                            f"Provision a new password for user {uid}?",
-                            default=False
-                        ):
-                            _show(api.set_user_password(uid, password))
+
+                elif selected == "Password recovery requests":
+                    requests = api.list_password_reset_requests()
+                    _show(requests, "Pending password recovery requests")
+                    if requests:
+                        request_id = IntPrompt.ask("Request ID to review")
+                        if any(item["request_id"] == request_id for item in requests):
+                            approved = Confirm.ask("Approve this password reset request?", default=False)
+                            if Confirm.ask(("Approve" if approved else "Reject") + f" request {request_id}?", default=False):
+                                _show(api.decide_password_reset(request_id, approved), "Recovery decision")
                 elif selected == "Administrative audit log": _show(api.audit_logs())
             except (APIError,ValueError) as exc:
-                console.print(f"[red]{exc}[/red]")
+                console.print(Text(str(exc), style="red"))
     finally:
         api.close()
 

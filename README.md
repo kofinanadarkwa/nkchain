@@ -13,7 +13,7 @@ The FastAPI backend is authoritative for identity, authorization, account owners
 - Transfer idempotency bound to a normalized request fingerprint.
 - PostgreSQL advisory locks for same-reference retries and ordered row locks for spend checks.
 - Append-only ledger protection and linked compensating reversals.
-- Administrator verification, asset management, system funding through `EXTERNAL_FUNDING`, password provisioning and audit logs.
+- Administrator verification, asset management, system funding through `EXTERNAL_FUNDING`, approved password recovery and audit logs.
 - Rich interactive terminal dashboard using one shared HTTPX API adapter.
 - Alembic migrations, isolated PostgreSQL tests and legacy-schema migration verification.
 
@@ -39,7 +39,7 @@ The client never imports backend services or connects directly to PostgreSQL. AP
 - Account rows are locked in ascending ID order before spend checks.
 - A transfer reference is bound to a normalized request fingerprint.
 - The API independently enforces identity, verification, role and ownership.
-- Password provisioning increments token_version, invalidating older JWTs.
+- Trusted local operator credential maintenance and completed password recovery increment token_version, invalidating older JWTs.
 - Administrative audit records are separate from financial ledger entries.
 
 See Invariants.txt and docs/NKCHAIN_MANUAL.md for the detailed design.
@@ -115,6 +115,7 @@ The suite covers backend behavior, security and permissions, ledger and transfer
 - docs/interview-walkthrough.md — architecture, financial invariants, security, PostgreSQL decisions, concurrency controls, trade-offs and a timed engineering presentation.
 - docs/README.md — documentation index.
 - docs/database-migration-runbook.md — backup, rehearsal, upgrade, validation and recovery.
+- docs/security-hardening.md — request-boundary controls, rate limits, CLI output safety, monitoring and deployment hardening.
 - docs/database-setup.txt — PostgreSQL configuration reminder.
 - NKChain Directory and File Reference.txt — file responsibilities and rationale.
 - NKChain_Directory_Structure.txt — current tracked layout.
@@ -123,3 +124,25 @@ The suite covers backend behavior, security and permissions, ledger and transfer
 - docs/architecture.md — current editable Mermaid system and interactive-flow diagrams.
 
 The editable diagrams in docs/architecture.md describe the current interactive-only architecture. Existing JPEGs in Diagram images/ are retained as historical visual references.
+
+
+## Password recovery and authentication protection
+
+New registrations must create and confirm a private recovery phrase of at least 20 characters. Existing users can enroll or replace one from Profile and security after confirming their current password; this increments token_version and signs out their existing sessions. NKChain stores only a slow password hash of that phrase. Prefer a long, unique multi-word phrase and never share it with an administrator or include it in support messages.
+
+A recovery request is accepted only after the backend verifies the phrase. The requester receives a private random receipt; the administrator sees only the username, request ID, creation/expiry times and pending status. A verified administrator can approve or reject the request but cannot view the recovery phrase, receipt, password or reset token.
+
+After approval, the requester polls the request using the private receipt. Each receipt-authenticated poll rotates the outstanding random reset token; only the latest token hash is stored and valid. It expires five minutes after delivery and can be consumed once. The CLI stores the receipt in the OS credential manager where available, so polling can resume after restarting the client. The password change consumes the token atomically and increments the user's token version, invalidating existing sessions.
+
+Recovery throttles:
+- One request per user every 30 minutes.
+- At most three requests per user in a rolling 24-hour period.
+- Five incorrect recovery-phrase attempts trigger a 30-minute phrase-verification cooldown.
+- Login locks after four consecutive incorrect passwords for 30 minutes.
+- Registration, recovery submissions, recovery-phrase enrollment and password-reset attempts are limited to five per client IP per fixed 15-minute window. Login and recovery-status polling are limited to 10 per client IP per fixed 15-minute window. IP keys are stored as hashes in PostgreSQL.
+
+A login lockout prevents authentication; it does not freeze the customer's ledger account. A locked customer can still receive eligible transfers. Existing authenticated sessions are not blocked merely because the user has a login lockout; a completed password reset invalidates all old sessions.
+
+Administrators no longer have a password-provisioning API or CLI action. The local deployment-operator scripts remain out-of-band break-glass tools and must be restricted to trusted server operators. The reset phrase and one-time reset token are never displayed in the administrator workflow.
+
+Apply the new migrations with alembic upgrade head. The recovery request receipt is shown only to the requester and should be kept private. If the token response is lost, poll again with the same private receipt to rotate and retrieve a fresh token. If the receipt itself is lost, a new request must be submitted after the cooldown.

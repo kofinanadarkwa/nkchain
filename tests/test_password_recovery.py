@@ -1,0 +1,199 @@
+# NKCHAIN FILE SUMMARY
+# Purpose: Password recovery, approval, throttling and login-lockout integration tests.
+# Why this file matters: verifies secrets remain private, reset tokens are single-use and lockout state is isolated from ledger availability.
+"""Password recovery and authentication throttling regression tests."""
+from datetime import datetime, timedelta, timezone
+import hashlib
+from app.core.security import hash_password, create_access_token
+from app.main import app
+from app.models import User
+from app.models.password_reset import PasswordResetRequest
+from app.models.audit import AuditLog
+from app.core.security import get_current_user
+
+PHRASE = "correct horse battery staple with extra words"
+
+def test_login_locks_after_four_consecutive_failures_and_unlocks_after_timeout(client, db):
+    user = User(username="lockout_customer", password_hash=hash_password("correct-password-123"))
+    db.add(user); db.commit(); db.refresh(user)
+    for attempt in range(3):
+        response = client.post("/auth/login", json={"username": user.username, "password": "wrong-password-123"})
+        assert response.status_code == 401
+    fourth = client.post("/auth/login", json={"username": user.username, "password": "wrong-password-123"})
+    assert fourth.status_code == 423
+    db.refresh(user)
+    assert user.locked_until is not None
+    correct_while_locked = client.post("/auth/login", json={"username": user.username, "password": "correct-password-123"})
+    assert correct_while_locked.status_code == 423
+    user.locked_until = datetime.now(timezone.utc) - timedelta(seconds=1)
+    db.commit()
+    unlocked = client.post("/auth/login", json={"username": user.username, "password": "correct-password-123"})
+    assert unlocked.status_code == 200
+
+def test_registration_persists_only_hashed_recovery_phrase(client, db):
+    response = client.post("/auth/register", json={"username":"phrase_signup",
+        "password":"correct-password-123", "reset_phrase":PHRASE,
+        "reset_phrase_confirmation":PHRASE})
+    assert response.status_code == 201
+    user = db.query(User).filter_by(username="phrase_signup").one()
+    assert user.reset_phrase_hash
+    assert user.reset_phrase_hash != PHRASE
+
+def test_admin_approval_delivers_single_use_reset_token_privately(client, db, auth_headers):
+    admin = User(username="recovery_admin", role="ADMIN", is_verified=True,
+                 password_hash=hash_password("admin-password-123"))
+    customer = User(username="recovery_customer", password_hash=hash_password("old-password-123"),
+                    reset_phrase_hash=hash_password(PHRASE), is_verified=True)
+    db.add_all([admin, customer]); db.commit(); db.refresh(admin); db.refresh(customer)
+    submitted = client.post("/auth/recovery-requests", json={"username":customer.username,"reset_phrase":PHRASE})
+    assert submitted.status_code == 202
+    body = submitted.json()
+    assert body["receipt"] and body["request_id"]
+    app.dependency_overrides.pop(get_current_user, None)
+    admin_headers = auth_headers(admin)
+    pending = client.get("/admin/password-reset-requests", headers=admin_headers)
+    assert pending.status_code == 200
+    assert pending.json()[0]["username"] == customer.username
+    assert "receipt" not in str(pending.json())
+    assert "reset_token" not in str(pending.json())
+    approved = client.post(f"/admin/password-reset-requests/{body['request_id']}/decision",
+        json={"approved":True}, headers=admin_headers)
+    assert approved.status_code == 200
+    delivered = client.get(f"/auth/recovery-requests/{body['request_id']}/status",
+        params={"receipt":body["receipt"]})
+    assert delivered.status_code == 200
+    token = delivered.json()["reset_token"]
+    assert delivered.json()["expires_in_seconds"] == 300
+    second_delivery = client.get(f"/auth/recovery-requests/{body['request_id']}/status",
+        params={"receipt":body["receipt"]})
+    assert second_delivery.json()["reset_token"] != token
+    stale_token = token
+    token = second_delivery.json()["reset_token"]
+    stale = client.post("/auth/password-reset", json={"reset_token":stale_token,
+        "new_password":"replacement-password-456", "password_confirmation":"replacement-password-456"})
+    assert stale.status_code == 400
+    reset_request = db.query(PasswordResetRequest).filter_by(id=body["request_id"]).one()
+    reset_request.reset_token_expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+    db.commit()
+    expired = client.post("/auth/password-reset", json={"reset_token":token,
+        "new_password":"replacement-password-456", "password_confirmation":"replacement-password-456"})
+    assert expired.status_code == 400
+    refreshed_delivery = client.get(f"/auth/recovery-requests/{body['request_id']}/status",
+        params={"receipt":body["receipt"]})
+    token = refreshed_delivery.json()["reset_token"]
+    old_token = create_access_token(customer)
+    changed = client.post("/auth/password-reset", json={"reset_token":token,
+        "new_password":"replacement-password-456", "password_confirmation":"replacement-password-456"})
+    assert changed.status_code == 200
+    replay = client.post("/auth/password-reset", json={"reset_token":token,
+        "new_password":"another-password-789", "password_confirmation":"another-password-789"})
+    assert replay.status_code == 400
+    db.refresh(customer)
+    assert customer.failed_login_attempts == 0 and customer.locked_until is None
+    assert customer.token_version == 1
+    old_session = client.get("/auth/me", headers={"Authorization":f"Bearer {old_token}"})
+    assert old_session.status_code == 401
+    new_login = client.post("/auth/login", json={"username":customer.username,"password":"replacement-password-456"})
+    assert new_login.status_code == 200
+
+def test_recovery_requests_enforce_30_minute_cooldown(client, db):
+    user = User(username="recovery_cooldown", reset_phrase_hash=hash_password(PHRASE))
+    db.add(user); db.commit()
+    first = client.post("/auth/recovery-requests", json={"username":user.username,"reset_phrase":PHRASE})
+    assert first.status_code == 202 and "receipt" in first.json()
+    second = client.post("/auth/recovery-requests", json={"username":user.username,"reset_phrase":PHRASE})
+    assert second.status_code == 429
+
+def test_recovery_requests_enforce_three_per_rolling_24_hours(client, db):
+    now = datetime.now(timezone.utc)
+    user = User(username="recovery_daily_limit", reset_phrase_hash=hash_password(PHRASE))
+    db.add(user); db.commit(); db.refresh(user)
+    for index, age in enumerate((timedelta(minutes=31), timedelta(hours=2), timedelta(hours=4))):
+        db.add(PasswordResetRequest(user_id=user.id,
+            receipt_hash=hashlib.sha256(f"receipt-{index}".encode()).hexdigest(),
+            status="REJECTED", created_at=now-age, expires_at=now+timedelta(hours=1)))
+    db.commit()
+    response = client.post("/auth/recovery-requests", json={"username":user.username,"reset_phrase":PHRASE})
+    assert response.status_code == 429
+
+def test_invalid_recovery_receipt_cannot_read_request_status(client, db):
+    user = User(username="receipt_owner", reset_phrase_hash=hash_password(PHRASE))
+    db.add(user); db.commit()
+    submitted = client.post("/auth/recovery-requests", json={"username":user.username,"reset_phrase":PHRASE}).json()
+    response = client.get(f"/auth/recovery-requests/{submitted['request_id']}/status",
+                          params={"receipt":"x"*40})
+    assert response.status_code == 404
+
+# Verifies login attempts against unknown usernames are rate-limited by client network as well.
+def test_login_ip_rate_limit_covers_unknown_usernames(client):
+    for _ in range(10):
+        response = client.post("/auth/login", json={"username":"not-a-real-user","password":"wrong-password-123"})
+        assert response.status_code == 401
+    blocked = client.post("/auth/login", json={"username":"another-unknown-user","password":"wrong-password-123"})
+    assert blocked.status_code == 429
+
+def test_existing_user_can_enroll_recovery_phrase_with_current_password(client, db, auth_headers):
+    user = User(username="existing_user_enrollment",
+        password_hash=hash_password("existing-password-123"), is_verified=True)
+    db.add(user); db.commit(); db.refresh(user)
+    app.dependency_overrides.pop(get_current_user, None)
+    headers = auth_headers(user)
+    response = client.put("/auth/recovery-phrase", headers=headers, json={
+        "current_password":"existing-password-123",
+        "reset_phrase":PHRASE,
+        "reset_phrase_confirmation":PHRASE,
+    })
+    assert response.status_code == 200
+    db.refresh(user)
+    assert user.reset_phrase_hash and user.reset_phrase_hash != PHRASE
+    assert user.token_version == 1
+    assert client.get("/auth/me", headers=headers).status_code == 401
+
+def test_registration_ip_rate_limit(client):
+    for index in range(5):
+        response = client.post("/auth/register", json={
+            "username":f"ip_registered_{index}",
+            "password":"registration-password-123",
+            "reset_phrase":PHRASE,
+            "reset_phrase_confirmation":PHRASE,
+        })
+        assert response.status_code == 201
+    blocked = client.post("/auth/register", json={
+        "username":"ip_registered_blocked",
+        "password":"registration-password-123",
+        "reset_phrase":PHRASE,
+        "reset_phrase_confirmation":PHRASE,
+    })
+    assert blocked.status_code == 429
+
+def test_wrong_recovery_phrase_does_not_create_a_request(client, db):
+    user = User(username="wrong_phrase_user", reset_phrase_hash=hash_password(PHRASE))
+    db.add(user); db.commit()
+    response = client.post("/auth/recovery-requests", json={
+        "username":user.username, "reset_phrase":"incorrect phrase supplied here"
+    })
+    assert response.status_code == 202
+    assert "request_id" not in response.json()
+    assert db.query(PasswordResetRequest).filter_by(user_id=user.id).count() == 0
+
+def test_unverified_customer_cannot_review_password_recovery_requests(client, db, auth_headers):
+    customer = User(username="not_an_admin_reviewer", role="CUSTOMER", is_verified=True)
+    db.add(customer); db.commit(); db.refresh(customer)
+    app.dependency_overrides.pop(get_current_user, None)
+    response = client.get("/admin/password-reset-requests", headers=auth_headers(customer))
+    assert response.status_code == 403
+
+def test_five_failed_recovery_phrase_checks_trigger_phrase_lockout(client, db):
+    user = User(username="phrase_lockout_user", reset_phrase_hash=hash_password(PHRASE))
+    db.add(user); db.commit(); db.refresh(user)
+    for _ in range(5):
+        response = client.post("/auth/recovery-requests", json={
+            "username":user.username, "reset_phrase":"incorrect recovery phrase"
+        })
+        assert response.status_code == 202
+    db.refresh(user)
+    assert user.recovery_phrase_locked_until is not None
+    blocked = client.post("/auth/recovery-requests", json={
+        "username":user.username, "reset_phrase":PHRASE
+    })
+    assert blocked.status_code == 429

@@ -425,3 +425,22 @@ ORDER BY event_manipulation;
 Expected: trigger metadata for UPDATE and DELETE. Do not test this by
 mutating valuable data; the automated migration/integrity tests exercise
 the protection in an isolated database.
+
+
+## Demonstrate password recovery and authentication controls
+
+Use a disposable database and test users only. Do not use real passwords or recovery phrases in screenshots, terminal recordings or interview demonstrations.
+
+1. Register a customer and create a long, unique recovery phrase (at least 20 characters). Explain that PostgreSQL stores only its password-hash representation.
+2. Sign out and choose Recover password from the guest menu.
+3. Submit the username and correct phrase. Show the request ID and explain that the private receipt is returned only to the requester.
+4. Sign in as a verified administrator in a separate terminal. Open Password recovery requests. Show that the administrator sees the request ID, username, status and timestamps—but no recovery phrase, receipt, password or reset token.
+5. Approve the request. Return to the requester terminal and poll the status. The system delivers the latest one-time reset token to that requester only; polling again rotates it if the previous response was lost.
+6. Complete the password change within five minutes. Sign in with the new password and show that the old JWT no longer works.
+7. Demonstrate the 30-minute per-user request cooldown and three-per-rolling-24-hour cap using automated tests, not by waiting during a live demo.
+8. Run the lockout test: four consecutive incorrect passwords cause a 30-minute login lock. A correct password is still rejected during the lock. After the lock expires, login succeeds.
+9. Run the test named test_locked_recipient_can_receive_transfer to show that login lockout does not prevent an otherwise valid incoming transfer.
+
+Relevant tests: python -m pytest -v tests/test_password_recovery.py and python -m pytest -v tests/test_transfers.py::test_locked_recipient_can_receive_transfer.
+
+The IP-level login/recovery limits use PostgreSQL-backed fixed 15-minute windows, so counters are shared by multiple API workers. When deploying behind a reverse proxy, configure trusted proxy handling correctly; otherwise requests may be grouped under the proxy's address. Production deployments should also apply edge-level request limits and monitor lockout/recovery audit events.

@@ -9,6 +9,8 @@ The database remains authoritative for roles and verification. JWT claims
 identify a session but never grant permissions on their own.
 """
 import os
+import hashlib
+import hmac
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
@@ -33,6 +35,12 @@ def _secret() -> str:
     if not secret or len(secret) < 32:
         raise RuntimeError("JWT_SECRET_KEY must be configured with at least 32 characters")
     return secret
+
+
+# Produces a keyed digest for low-entropy identifiers such as client IP addresses.
+# HMAC prevents an observer of the rate-limit table from cheaply reversing hashes.
+def hash_identifier(value: str) -> str:
+    return hmac.new(_secret().encode("utf-8"), value.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
 # Hashes a plaintext password using the configured password-hashing algorithm. Only the hash is stored, limiting the damage if credential data is exposed.

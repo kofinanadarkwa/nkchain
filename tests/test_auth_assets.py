@@ -13,7 +13,7 @@ from app.models.user import User
 def test_registration_login_and_bearer_authenticated_account_creation(client, db, monkeypatch):
     monkeypatch.setenv("JWT_SECRET_KEY", "test-only-secret-key-that-is-long-enough-for-hmac")
     registration = client.post("/users/", json={
-        "username": "auth_customer", "password": "CorrectHorseBattery12!"
+        "username": "auth_customer", "password": "CorrectHorseBattery12!", "reset_phrase": "a-private-recovery-phrase-with-words", "reset_phrase_confirmation": "a-private-recovery-phrase-with-words"
     })
     assert registration.status_code == 201
     user_id = registration.json()["id"]

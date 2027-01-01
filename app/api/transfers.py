@@ -4,10 +4,11 @@
 # Keep this module within its layer; cross-layer policy belongs at the owning boundary.
 
 """Transfer endpoints with authenticated ownership and ledger-backed history."""
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.core.security import require_verified_user, require_verified_admin
+from app.core.rate_limit import user_rate_limit
 from app.database.connection import get_db
 from app.models.account import Account
 from app.models.ledger.entry import LedgerEntry
@@ -19,7 +20,7 @@ from app.schemas.transfer import TransferCreate, TransferResponse, ReversalCreat
 from app.services.transfer_service import transfer_funds
 from app.services.ledger_service import reverse_transaction
 
-router = APIRouter(prefix="/transfers", tags=["Transfers"])
+router = APIRouter(prefix="/transfers", tags=["Transfers"], dependencies=[Depends(user_rate_limit("transfers", 30))])
 
 
 # Finds a transaction only when one of its ledger accounts belongs to the requesting user. This participant-scoped lookup prevents transaction references from becoming an information-disclosure path.
@@ -34,7 +35,7 @@ def _visible_transaction(db: Session, reference: str, user: User):
     return row
 
 
-@router.post("/", response_model=TransferResponse)
+@router.post("/", response_model=TransferResponse, dependencies=[Depends(user_rate_limit("transfer_create", 30))])
 # Verifies sender ownership, delegates transfer invariants and ledger postings to the service, then commits the transaction. It translates idempotency conflicts and validation failures into HTTP responses while preserving atomic rollback.
 def create_transfer_endpoint(payload: TransferCreate, db: Session = Depends(get_db),
                              user: User = Depends(require_verified_user)):
@@ -77,7 +78,7 @@ def list_transactions(limit: int = Query(default=100, ge=1, le=500),
 
 @router.get("/{reference}")
 # Returns a transaction header and its ordered ledger postings only after participant authorization. It hides internal system-account IDs and serializes exact decimal values as strings to avoid precision loss.
-def get_transfer(reference: str, db: Session = Depends(get_db),
+def get_transfer(reference: str = Path(min_length=1, max_length=100), db: Session = Depends(get_db),
                  user: User = Depends(require_verified_user)):
     row = _visible_transaction(db, reference, user)
 
@@ -114,9 +115,9 @@ def get_transfer(reference: str, db: Session = Depends(get_db),
     }
 
 
-@router.post("/{transaction_id}/reverse", response_model=TransferResponse)
+@router.post("/{transaction_id}/reverse", response_model=TransferResponse, dependencies=[Depends(user_rate_limit("transaction_reverse", 10))])
 # Runs an administrator-authorized compensating reversal and records its audit event in the same commit. It checks for an existing matching audit record so retries do not duplicate the audit trail.
-def reverse_transfer_endpoint(transaction_id: int, payload: ReversalCreate,
+def reverse_transfer_endpoint(payload: ReversalCreate, transaction_id: int = Path(gt=0),
                               db: Session = Depends(get_db),
                               admin: User = Depends(require_verified_admin)):
     try:

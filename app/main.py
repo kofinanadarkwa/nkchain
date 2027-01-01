@@ -6,6 +6,7 @@
 """FastAPI application composition and lifecycle management."""
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
+from app.core.request_boundary import RequestBoundaryMiddleware
 from app.database.connection import SessionLocal
 from app.database.initialization import initialize_system_accounts
 from app.models import User, Account, Asset, LedgerTransaction, LedgerEntry, AuditLog, RevokedToken
@@ -36,6 +37,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="nkchain", lifespan=lifespan)
+app.add_middleware(RequestBoundaryMiddleware)
 app.include_router(auth_router)
 app.include_router(users_router)
 app.include_router(accounts_router)

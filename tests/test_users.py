@@ -58,6 +58,8 @@ def test_api_create_user(client, db):
     payload = {
         "username": "new_test_user",
         "password": "CorrectHorseBattery12!",
+        "reset_phrase": "a-private-recovery-phrase-with-words",
+        "reset_phrase_confirmation": "a-private-recovery-phrase-with-words",
     }
 
     response = client.post("/users/", json=payload)
@@ -91,6 +93,8 @@ def test_api_create_user_rejects_duplicate_username(client):
     payload = {
         "username": "duplicate_user",
         "password": "CorrectHorseBattery12!",
+        "reset_phrase": "a-private-recovery-phrase-with-words",
+        "reset_phrase_confirmation": "a-private-recovery-phrase-with-words",
     }
 
     first_response = client.post("/users/", json=payload)
@@ -127,6 +131,8 @@ def test_api_create_user_rejects_username_longer_than_50_characters(client):
     payload = {
         "username": "a" * 51,
         "password": "CorrectHorseBattery12!",
+        "reset_phrase": "a-private-recovery-phrase-with-words",
+        "reset_phrase_confirmation": "a-private-recovery-phrase-with-words",
     }
 
     response = client.post("/users/", json=payload)

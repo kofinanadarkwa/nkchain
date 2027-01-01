@@ -1,9 +1,6 @@
 # NKChain — current architecture
 
-These diagrams describe the implementation on `main` after PR #5.
-They describe the current **interactive-only Rich terminal**, FastAPI API,
-SQLAlchemy service/model layers, and PostgreSQL persistence. They are
-implementation diagrams, not target-state or historical designs.
+These diagrams describe the current implementation after PRs #8–#10, including administrator system funding, phrase-based password recovery, login protection and the security-hardening phase. They describe the **interactive-only Rich terminal**, FastAPI API, SQLAlchemy service/model layers, and PostgreSQL persistence. They are implementation diagrams, not target-state or historical designs.
 
 ## 1. System context and runtime components
 
@@ -226,62 +223,95 @@ erDiagram
 - Ledger entries are protected against updates/deletes by a PostgreSQL
   append-only trigger. Corrections are represented by new transactions.
 
-## 5. Authentication, authorization and session lifecycle
+## 5. Authentication, recovery, lockout and session lifecycle
 
 ```mermaid
 flowchart TD
-    CLI["CLI reads token from OS credential manager"]
-    LOGIN["POST /auth/login<br/>username + password"]
-    HASH["Verify password against stored hash"]
-    ISSUE["Issue signed JWT<br/>sub · jti · token_version · iat · exp"]
-    STORE["CLI stores access token<br/>in OS credential manager"]
-    REQUEST["Protected HTTP request<br/>Authorization: Bearer token"]
-    DECODE["Verify JWT signature and expiry"]
-    REVOKED{"jti present in<br/>revoked_tokens?"}
-    USER["Load user from database"]
-    VERSION{"JWT token_version<br/>equals current user version?"}
-    VERIFIED{"User verified?"}
-    ADMIN{"Role is ADMIN?"}
-    ALLOW["Allow operation according to<br/>route dependency and ownership rules"]
-    DENY["Reject request"]
+    GUEST["Guest CLI"]
+    REGISTER["POST /auth/register<br/>username · password · confirmed recovery phrase"]
+    HASH["Hash password and phrase<br/>persist hashes only"]
+    LOGIN["POST /auth/login"]
+    IPLOGIN["IP limit: 10 login attempts<br/>per fixed 15-minute window"]
+    LOOKUP["Find user and lock row"]
+    ACTIVELOCK{"Login lock still active?"}
+    WAIT["Reject login until 30-minute lock expires"]
+    VERIFY["Verify password hash"]
+    BAD["Increment consecutive failed-login counter"]
+    FOURTH{"Fourth consecutive failure?"}
+    LOCK["Set 30-minute login lock<br/>write LOGIN_LOCKOUT_TRIGGERED audit event"]
+    DENY["Return generic authentication failure"]
+    RESETCOUNT["Clear failed-login counter and expired lock"]
+    JWT["Issue signed 30-minute JWT<br/>sub · jti · token_version · iat · exp"]
+    SESSION["CLI stores token in OS credential manager"]
+    REQUEST["Protected API request"]
+    VALIDATE["Verify JWT signature, expiry and revocation<br/>load current user from PostgreSQL"]
+    VERSION{"Token version matches current user?"}
+    POLICY["Apply this route's current database policy:<br/>verification · role · permission · ownership"]
+    ALLOW["Authorize request"]
     LOGOUT["POST /auth/logout"]
-    REVOKE["Persist jti + token expiry<br/>in revoked_tokens"]
-    PASSWORD["Admin provisions password<br/>and increments token_version"]
-    INVALIDATE["Previously issued tokens<br/>fail version check"]
+    REVOKE["Persist jti in revoked_tokens"]
 
-    LOGIN --> HASH
-    HASH -->|Valid| ISSUE
-    HASH -->|Invalid| DENY
-    ISSUE --> STORE
-    CLI --> REQUEST
-    STORE --> REQUEST
-    REQUEST --> DECODE --> REVOKED
-    REVOKED -->|Yes| DENY
-    REVOKED -->|No| USER --> VERSION
+    RECOVER["POST /auth/recovery-requests<br/>username · private recovery phrase"]
+    RECIP["IP limit: 5 recovery submissions<br/>per fixed 15-minute window"]
+    PHRASE["Verify stored recovery-phrase hash"]
+    PHRASEFAIL["Count incorrect phrase attempts"]
+    PHRASELOCK{"Fifth incorrect phrase attempt?"}
+    PHRASEWAIT["Apply 30-minute phrase-verification cooldown"]
+    QUOTA["Per-user request limits<br/>1 per 30 minutes · 3 per rolling 24 hours"]
+    PENDING["Create pending request<br/>24-hour request lifetime<br/>return private receipt once"]
+    ADMIN["Verified administrator sees<br/>request metadata only"]
+    DECISION{"Approve or reject?"}
+    APPROVE["Approve and audit decision"]
+    REJECT["Reject and audit decision"]
+    POLL["GET /auth/recovery-requests/{id}/status<br/>receipt-authenticated"]
+    ROTATE["Issue random reset token<br/>store only hash · 5-minute expiry<br/>each poll invalidates prior token"]
+    CHANGE["POST /auth/password-reset<br/>submit latest token + new password"]
+    CONSUME["Consume token once; replace password hash"]
+    INVALIDATE["Increment token_version<br/>clear login lockout and failures<br/>audit password reset"]
+    PHRASEUPDATE["Authenticated phrase update<br/>confirm current password"]
+    PHRASESTORE["Store new phrase hash<br/>increment token_version"]
+
+    GUEST --> REGISTER --> HASH
+    GUEST --> LOGIN --> IPLOGIN --> LOOKUP --> ACTIVELOCK
+    ACTIVELOCK -->|Yes| WAIT
+    ACTIVELOCK -->|No| VERIFY
+    VERIFY -->|Invalid| BAD --> FOURTH
+    FOURTH -->|Yes| LOCK
+    FOURTH -->|No| DENY
+    VERIFY -->|Valid| RESETCOUNT --> JWT --> SESSION
+    SESSION --> REQUEST --> VALIDATE --> VERSION
     VERSION -->|No| DENY
-    VERSION -->|Yes| VERIFIED
-    VERIFIED -->|No| DENY
-    VERIFIED -->|Yes| ADMIN
-    ADMIN -->|Admin-only route and ADMIN| ALLOW
-    ADMIN -->|Customer route| ALLOW
-    ADMIN -->|Admin-only route and not ADMIN| DENY
+    VERSION -->|Yes| POLICY
+    POLICY -->|Allowed| ALLOW
+    POLICY -->|Denied| DENY
     REQUEST --> LOGOUT --> REVOKE
-    PASSWORD --> INVALIDATE
 
-    NOTE["JWT role claim is not the authority.<br/>Current database role and verification state<br/>are used for authorization."]
-    USER -.-> NOTE
+    GUEST --> RECOVER --> RECIP --> PHRASE
+    PHRASE -->|Invalid| PHRASEFAIL --> PHRASELOCK
+    PHRASELOCK -->|Yes| PHRASEWAIT
+    PHRASELOCK -->|No| DENY
+    PHRASE -->|Valid| QUOTA --> PENDING --> ADMIN --> DECISION
+    DECISION -->|Approve| APPROVE --> POLL --> ROTATE --> CHANGE --> CONSUME --> INVALIDATE
+    DECISION -->|Reject| REJECT
+    SESSION --> PHRASEUPDATE --> PHRASESTORE
+
+    NOTE["Login lockout gates new logins only.<br/>It does not revoke existing sessions,<br/>freeze accounts or block eligible incoming transfers."]
+    LOCK -.-> NOTE
 ```
 
-- Passwords are stored as hashes, never plaintext.
-- Access tokens expire after 30 minutes and carry a unique `jti` and the
-  user's `token_version`.
-- Logout persists the token identifier in `revoked_tokens`.
-- Password provisioning increments `token_version`, invalidating all
-  previously issued sessions for that user.
-- Verified status is required for customer operations; privileged routes
-  additionally require the current database role to be `ADMIN`.
-- The CLI uses returned permissions to shape its menu, but the API repeats
-  authorization checks on every protected request.
+**Authentication and authorization semantics**
+
+- Registration requires a password of at least 12 characters and a confirmed recovery phrase of at least 20 characters. Passwords and recovery phrases are stored as slow password hashes; plaintext secrets are not persisted.
+- Login is limited to 10 attempts per client IP per fixed 15-minute window. Four consecutive incorrect passwords trigger a 30-minute login lock. A successful login clears the failure counter; an expired lock is cleared on the next login attempt.
+- Unknown usernames and incorrect recovery phrases receive the same generic recovery response. Five incorrect phrase checks trigger a 30-minute phrase-verification cooldown.
+- A recovery request is created only after phrase verification. Each user may submit one request every 30 minutes and no more than three in a rolling 24-hour period. Requests expire after 24 hours. Recovery submissions are limited to five per client IP per fixed 15-minute window.
+- A verified administrator may inspect request metadata and approve or reject a request. The administrator never receives the recovery phrase, receipt, reset token or either password. Decisions are audit-logged.
+- The requester receives a private receipt. After approval, receipt-authenticated status polling issues a random reset token; each poll rotates it, only its latest hash is valid, and it expires after five minutes. The token is single-use.
+- Password replacement, reset-token consumption, login-lockout clearing and token-version increment commit together. Password reset invalidates all previously issued sessions. Updating a recovery phrase also requires the current password and increments token_version.
+- Access tokens expire after 30 minutes and carry a unique jti and token_version. Logout records the jti in revoked_tokens. Every protected request resolves the current user and checks current database verification and role state; a JWT role snapshot is not the authorization authority.
+- The normal administrator API and CLI do not provide customer password provisioning. Trusted local operator scripts are separate break-glass tooling and must remain restricted to server operators.
+- Login lockout affects new authentication attempts only. It does not freeze a ledger account, block eligible incoming transfers or revoke an already-issued session. A completed password reset does invalidate old sessions.
+- The CLI uses the permissions response to shape its menu, but the API independently enforces authentication, verification, role, permission and ownership checks on every protected request.
 
 ## 6. Administrator system funding lifecycle
 

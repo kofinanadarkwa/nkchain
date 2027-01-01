@@ -61,26 +61,26 @@ SQLAlchemy models describe persisted entities. PostgreSQL constraints provide a 
 
 ## 4. Identity, sessions and permissions
 
-Registration creates an unverified customer identity. A verified administrator can list users, change verification state and provision passwords. Public registration does not grant administrator privileges.
+Registration creates an unverified customer identity and requires a confirmed recovery phrase of at least 20 characters. A verified administrator can list users, change verification state, and approve or reject phrase-verified password-recovery requests. Administrators cannot provision customer passwords through the application. Public registration does not grant administrator privileges.
 
-Passwords are stored as pwdlib password hashes; plaintext credentials are not persisted. Authentication returns a short-lived signed bearer token. The token includes a subject, role snapshot, unique token identifier (jti), issue/expiry times and the user's token version.
+Passwords and recovery phrases are stored only as pwdlib password hashes; plaintext credentials are not persisted. Authentication returns a short-lived signed bearer token. The token includes a subject, role snapshot, unique token identifier (jti), issue/expiry times and the user's token version. Four consecutive incorrect login passwords trigger a 30-minute lock on new login attempts.
 
 For each authenticated request:
 1. The token signature and expiry are checked.
 2. The token jti is checked against server-side revoked tokens.
 3. The subject is resolved to the current user row.
 4. Token version is compared with the database value.
-5. Protected routes require a verified user; administrator routes additionally require role ADMIN.
+5. Routes that expose customer or administrator operations require a verified user; administrator routes additionally require role ADMIN. Profile and permission endpoints remain available to unverified users.
 
 A role claim embedded in a JWT is not sufficient by itself to authorize a request. Current database state controls verification and role checks.
 
 ### Token invalidation
 
-Password provisioning increments users.token_version. Tokens issued with the previous version become invalid on their next authenticated request. Logout inserts the token jti into revoked_tokens, so the session is rejected before natural expiry.
+A completed password reset increments users.token_version, invalidating tokens issued with the previous version on their next authenticated request and clearing login lockout state. Updating a recovery phrase also increments token_version. Logout inserts the token jti into revoked_tokens, so the session is rejected before natural expiry.
 
 ### Permission groups
 
-The permissions endpoint returns the capabilities for the current principal. Unverified accounts receive profile access only. Verified customers receive account, transfer, balance, asset-read and transaction-read capabilities. Verified administrators additionally receive asset mutation, user administration, system funding, audit-read and reversal capabilities.
+The permissions endpoint returns the capabilities for the current principal. Unverified accounts receive profile access only. Verified customers receive account, transfer, balance, asset-read and transaction-read capabilities. Verified administrators additionally receive asset mutation, user verification, password-recovery review, system funding, audit-read and reversal capabilities.
 
 Route dependencies are the final authority; a client-side permission list is never an access-control substitute.
 
@@ -148,7 +148,7 @@ A unique constraint on reversal_of_id permits at most one reversal per original 
 
 Administrative actions are recorded in audit_logs, separate from financial ledger entries. Audit rows identify actor, action, target and structured details. This separation matters: an audit event explains who changed platform state, while ledger entries explain financial movement.
 
-Audited workflows include asset registration/activation/deactivation, user verification changes, password provisioning and transaction reversal. Audit-log retrieval is restricted to verified administrators and uses a bounded result limit.
+Audited workflows include asset registration/activation/deactivation, user verification changes, recovery-phrase changes, password-recovery decisions, completed password resets, login lockouts and transaction reversals. Audit-log retrieval is restricted to verified administrators and uses a bounded result limit.
 
 ## 10. HTTP API overview
 
@@ -156,13 +156,19 @@ The OpenAPI document is available at /docs when the backend is running.
 
 | Route | Purpose | Access |
 |---|---|---|
-| GET /health | Health response | Public |
-| POST /auth/register, POST /auth/login | Register and authenticate | Public |
+| GET /health | Liveness response | Public |
+| POST /auth/register, POST /users/ | Register a customer with password and confirmed recovery phrase | Public, rate-limited |
+| POST /auth/login (also POST /auth/token) | Authenticate and issue a bearer token | Public, rate-limited |
 | GET /auth/me, GET /auth/permissions | Current identity and permissions | Authenticated |
 | POST /auth/logout | Revoke current bearer token | Authenticated |
-| GET/POST /users/ | List users / create user | List admin; create public |
-| PATCH /users/{id}/verification | Change verification | Verified admin |
-| PATCH /users/{id}/password | Provision credentials | Verified admin |
+| POST /auth/recovery-requests | Submit a phrase-verified password-recovery request | Public, rate-limited |
+| GET /auth/recovery-requests/{request_id}/status | Check recovery status and retrieve the latest reset token using the receipt query parameter | Private receipt, rate-limited |
+| PUT /auth/recovery-phrase | Enroll or replace recovery phrase after current-password confirmation | Authenticated user, rate-limited |
+| POST /auth/password-reset | Consume the latest five-minute, single-use reset token | Public, rate-limited |
+| GET /users/ | List users | Verified admin |
+| PATCH /users/{user_id}/verification | Change user verification state | Verified admin |
+| GET /admin/password-reset-requests | List pending recovery-request metadata | Verified admin |
+| POST /admin/password-reset-requests/{request_id}/decision | Approve or reject a recovery request using the approved flag | Verified admin |
 | GET/POST /accounts/ | List/create caller's accounts | Verified user |
 | GET /accounts/{id} | Read owned account | Verified owner |
 | GET /accounts/user/{id} | List caller's accounts by user ID | Verified owner |
@@ -185,11 +191,11 @@ NKChain exposes one Rich interactive dashboard. Start it from the repository roo
 
     python -m client.main
 
-After checking API health, the dashboard presents registration, sign-in, an About view and exit to unauthenticated visitors. After sign-in, it loads the current profile and permissions from the API.
+After checking API health, the dashboard presents registration, sign-in, phrase-based password-recovery request/status checks, an About view and exit to unauthenticated visitors. The requester must retain the private recovery receipt to check status later. After sign-in, the dashboard loads the current profile and permissions from the API.
 
-- Unverified customers can inspect their profile, refresh verification status and discover registered assets. Financial operations remain unavailable.
+- Unverified customers can inspect their profile, refresh verification status and discover registered assets. They may also update their recovery phrase after confirming their current password. Financial operations remain unavailable.
 - Verified customers see account, transfer, balance and asset-discovery workflows permitted by their current permissions.
-- Verified administrators additionally see asset management, user verification and credential provisioning, transaction reversal and audit-log workflows.
+- Verified administrators additionally see asset management, user verification, pending password-recovery requests, system funding, transaction reversal and audit-log workflows. They cannot view recovery secrets or provision customer passwords.
 
 The dashboard uses one HTTPX adapter. It does not contain business rules, connect to PostgreSQL or grant permissions. Client-side permission filtering improves usability only; FastAPI independently enforces every protected operation.
 
@@ -208,6 +214,8 @@ Current migration chain:
 - 20261227_0002_admin_audit_and_sessions: adds audit-log and revoked-token structures and indexes.
 - 20261227_0003_legacy_admin_role_compat: maps legacy administrator flags to the role model without silently granting verification or credentials.
 - 20261228_0004_user_token_version: adds per-user session invalidation state.
+- 20270101_0005_password_recovery_and_login_lockout: adds hashed recovery-phrase state, login and phrase-verification lockout fields, and password-recovery request/token storage.
+- 20270101_0006_ip_rate_limits: adds persistent PostgreSQL-backed fixed-window IP rate-limit buckets.
 
 The initial revision supports a fresh schema and selected existing-schema alignment; it is not a guarantee that every historical database layout can be migrated automatically. Read the database migration runbook before upgrading an existing deployment.
 
@@ -230,8 +238,8 @@ The test connection module checks the expected test database name and compares i
 
 ## 14. Operator utilities
 
-- python -m scripts.provision_admin: interactively create or elevate a verified administrator using trusted local database access. It hashes the password and increments token_version.
-- python -m scripts.set_user_password: set credentials for an existing user without changing role or verification. It also increments token_version.
+- python -m scripts.provision_admin: break-glass local operator tooling to create or elevate a verified administrator using trusted database access. It is not an application API or administrator CLI capability; restrict execution to trusted server operators. It hashes the password and increments token_version.
+- python -m scripts.set_user_password: trusted server-operator-only break-glass credential maintenance. It is not exposed in the administrator UI or API and must not be used for normal customer recovery; normal recovery uses the phrase-verified approval workflow. It increments token_version.
 - The interactive System funding menu is the supported administrator entry point for the internal funding workflow. The root-level funding smoke helper remains a development-only low-level service test.
 
 These are privileged operator actions. Run them only in the intended environment with protected database and signing-secret configuration.
@@ -264,3 +272,34 @@ The health endpoint is a simple application response; it is not a complete depen
 - ../Invariants.txt
 - ../NKChain Directory and File Reference.txt
 - ../NKChain_Directory_Structure.txt
+
+
+## Password recovery and login lockout
+
+### Registration
+
+Every new user must supply a password of at least 12 characters, a recovery phrase of at least 20 characters, and confirmation of the recovery phrase. Existing users can enroll a phrase from Profile and security after confirming their current password; the update invalidates their existing sessions. Use a long, unique multi-word phrase. Store it somewhere private and durable. NKChain stores only a slow hash. Administrators cannot retrieve or reset the phrase.
+
+### Requesting a reset
+
+From the guest welcome menu, choose Recover password and enter the username and recovery phrase. The backend verifies the phrase before creating a request. A successful request returns a request ID and a private receipt. Keep the receipt secret; it proves control of the recovery request.
+
+The user may poll the request while the administrator reviews it. The administrator sees only request metadata and can approve or reject it. The administrator cannot see the phrase, receipt, old password, new password or reset token.
+
+After approval, the user polls using the receipt. Each poll rotates the random, single-use reset token, invalidating any previously delivered token; only the latest token is valid. It expires five minutes after delivery. The CLI stores the receipt in the OS credential manager where available, so the user can resume polling later. Enter and confirm the new password immediately. Successful reset invalidates all existing sessions and clears login lockout state.
+
+If the token response is lost or the five-minute token expires, poll again with the same receipt to rotate and retrieve a fresh token. If the receipt itself is lost, submit another recovery request after the 30-minute cooldown. Losing both the password and recovery phrase requires a separately verified operational recovery process; the administrator cannot bypass phrase verification through the normal API.
+
+### Recovery and login limits
+
+- One recovery request per user every 30 minutes.
+- Three recovery requests maximum per user in any rolling 24-hour period.
+- Five incorrect recovery phrase attempts cause a 30-minute phrase-verification cooldown.
+- Four consecutive incorrect login passwords lock login for 30 minutes.
+- Per client IP, login and recovery-status polling allow 10 requests; registration, recovery submission, recovery-phrase enrollment and password-reset attempts allow five requests per fixed 15-minute window.
+
+These are backend controls, not CLI-only checks. A lockout affects login only: it does not freeze the ledger account, block outgoing activity from an already-authorized session, or prevent eligible incoming transfers. A successful password reset increments the token version and invalidates all prior sessions.
+
+### Administrator review
+
+Verified administrators open Password recovery requests, inspect the request ID and username, and approve or reject. The API writes an audit event for the decision. Administrators do not receive or enter any recovery secret or password.

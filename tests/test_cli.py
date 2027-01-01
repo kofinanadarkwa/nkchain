@@ -217,7 +217,7 @@ def test_verified_dashboard_home_menu_is_rendered_once(monkeypatch, role, is_adm
     output = StringIO()
     monkeypatch.setattr(cli, "console", Console(file=output, width=110))
     # Asset registry, profile/security, then sign out.
-    choices = iter(["1", "P", "0"])
+    choices = iter(["1", "P", "0", "0"])
     monkeypatch.setattr(cli.Prompt, "ask", lambda *args, **kwargs: next(choices))
     monkeypatch.setattr(cli, "clear_token", lambda: None)
 
