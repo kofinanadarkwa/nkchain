@@ -111,6 +111,7 @@ def _guest_then_dashboard():
                     ("1", "Create profile"),
                     ("2", "Sign in"),
                     ("3", "About"),
+                    ("4", "Recover password"),
                     ("0", "Exit"),
                 ],
                 render=render_menu,
@@ -120,12 +121,45 @@ def _guest_then_dashboard():
             if choice == "3":
                 _show("Balances are derived from double-entry ledger postings. Transfers are atomic and use stable idempotency references.", "About NKChain")
                 continue
+            if choice == "4":
+                username = Prompt.ask("Username").strip()
+                phrase = Prompt.ask("Password reset phrase", password=True)
+                try:
+                    submitted = api.request_password_recovery(username, phrase)
+                    if "request_id" not in submitted:
+                        console.print("[yellow]If the supplied recovery details are valid, a request can be submitted.[/yellow]")
+                        continue
+                    request_id = submitted["request_id"]
+                    receipt = submitted["receipt"]
+                    console.print("[green]Recovery request submitted. Keep the private receipt safe; administrators cannot see it.[/green]")
+                    console.print(f"Request ID: {request_id}")
+                    if Confirm.ask("Check the administrator's decision now?", default=True):
+                        state = api.recovery_status(request_id, receipt)
+                        _show({k:v for k,v in state.items() if k != "reset_token"}, "Recovery request")
+                        if state.get("reset_token"):
+                            new_password = Prompt.ask("New password", password=True)
+                            confirm = Prompt.ask("Confirm new password", password=True)
+                            api.complete_password_reset(state["reset_token"], new_password, confirm)
+                            console.print("[green]Password changed. Sign in with the new password.[/green]")
+                        elif state.get("status") == "APPROVED":
+                            console.print("[yellow]The one-time token was already delivered. If it was lost, submit a new request after the cooldown.[/yellow]")
+                except (APIError, RuntimeError, ValueError) as exc:
+                    console.print(f"[red]{exc}[/red]")
+                continue
             username = Prompt.ask("Username").strip()
             password = Prompt.ask("Password", password=True)
             try:
                 if choice == "1":
-                    api.register(username, password)
-                    console.print("[green]Profile created. Administrator verification is required before financial operations.[/green]")
+                    phrase = Prompt.ask("Create a private password reset phrase (at least 20 characters)", password=True)
+                    phrase_confirm = Prompt.ask("Confirm password reset phrase", password=True)
+                    if phrase != phrase_confirm:
+                        console.print("[red]Recovery phrases do not match.[/red]")
+                        continue
+                    if len(phrase) < 20:
+                        console.print("[red]Recovery phrase must contain at least 20 characters.[/red]")
+                        continue
+                    api.register(username, password, phrase)
+                    console.print("[green]Profile created. Store your recovery phrase securely. Administrators cannot retrieve it.[/green]")
                 else:
                     result = api.login(username, password)
                     save_token(result["access_token"])
@@ -194,6 +228,7 @@ def _dashboard():
                 ("balance:read", "Balances"),
                 ("asset:create", "Asset administration"),
                 ("user:read", "User administration"),
+                ("password-reset:review", "Password recovery requests"),
                 ("transaction:reverse", "Transaction reversal"),
                 ("funding:create", "System funding"),
                 ("audit:read", "Administrative audit log"),
@@ -319,7 +354,6 @@ def _dashboard():
                         "User administration",
                         [
                             ("1", "Change user verification"),
-                            ("2", "Provision user password"),
                             ("0", "Back"),
                         ],
                     )
@@ -328,22 +362,16 @@ def _dashboard():
                         verified = Confirm.ask("Set verified?", default=True)
                         if Confirm.ask(f"Set user {uid} verified={verified}?", default=False):
                             _show(api.verify_user(uid, verified))
-                    elif action == "2":
-                        uid = IntPrompt.ask("User ID")
-                        password = Prompt.ask(
-                            "New password (minimum 12 characters)",
-                            password=True
-                        )
-                        confirmation = Prompt.ask("Confirm new password", password=True)
-                        if password != confirmation:
-                            console.print("[red]Passwords do not match.[/red]")
-                        elif len(password) < 12 or len(password) > 128:
-                            console.print("[red]Password must contain 12–128 characters.[/red]")
-                        elif Confirm.ask(
-                            f"Provision a new password for user {uid}?",
-                            default=False
-                        ):
-                            _show(api.set_user_password(uid, password))
+
+                elif selected == "Password recovery requests":
+                    requests = api.list_password_reset_requests()
+                    _show(requests, "Pending password recovery requests")
+                    if requests:
+                        request_id = IntPrompt.ask("Request ID to review")
+                        if any(item["request_id"] == request_id for item in requests):
+                            approved = Confirm.ask("Approve this password reset request?", default=False)
+                            if Confirm.ask(("Approve" if approved else "Reject") + f" request {request_id}?", default=False):
+                                _show(api.decide_password_reset(request_id, approved), "Recovery decision")
                 elif selected == "Administrative audit log": _show(api.audit_logs())
             except (APIError,ValueError) as exc:
                 console.print(f"[red]{exc}[/red]")
