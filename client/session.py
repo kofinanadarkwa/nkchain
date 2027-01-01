@@ -5,11 +5,13 @@
 
 """Store the interactive CLI bearer token in the OS credential manager."""
 
-import json\nimport keyring
+import json
+import keyring
 from keyring.errors import PasswordDeleteError
 
 _SERVICE = "nkchain-cli"
-_USERNAME = "current-session"\n_RECOVERY_USERNAME = "recovery-requests"
+_USERNAME = "current-session"
+_RECOVERY_USERNAME = "recovery-requests"
 
 
 # Reads the current CLI bearer token from the operating-system credential manager. Returning None when the store is unavailable allows the CLI to fall back to the guest flow instead of reading plaintext token files.
