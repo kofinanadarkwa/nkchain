@@ -82,7 +82,7 @@ def upgrade():
         FROM pg_constraint
         WHERE conrelid = 'ledger_transactions'::regclass
           AND conname = 'check_transaction_status'
-    """)).scalar_one_or_none()
+    """)).one_or_none()
     if status_constraint is not None and not status_constraint[0]:
         raise RuntimeError(
             "Cannot continue: check_transaction_status exists but is NOT VALID; "
