@@ -150,7 +150,9 @@ def _guest_then_dashboard():
                 receipt = get_recovery_receipt(request_id)
                 if not receipt:
                     console.print("[yellow]No private receipt for that request is stored in this OS credential manager.[/yellow]")
-                    continue
+                    receipt = Prompt.ask("Enter the private recovery receipt", password=True)
+                    if not receipt:
+                        continue
                 try:
                     _check_recovery_request(api, request_id, receipt)
                 except (APIError, RuntimeError, ValueError) as exc:
