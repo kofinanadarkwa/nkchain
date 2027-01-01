@@ -141,7 +141,8 @@ def register(payload: Registration, db: Session = Depends(get_db)):
 
 @router.post("/token", response_model=TokenResponse)
 @router.post("/login")
-def login(payload: Credentials, db: Session = Depends(get_db)):
+def login(payload: Credentials, client_request: Request, db: Session = Depends(get_db)):
+    _enforce_ip_rate_limit(db, client_request, "login", LOGIN_IP_LIMIT)
     user = db.query(User).filter(User.username == payload.username.strip()).with_for_update().first()
     now = datetime.now(timezone.utc)
     if user is None:
@@ -176,7 +177,8 @@ def login(payload: Credentials, db: Session = Depends(get_db)):
             "permissions": permissions_for(user)}
 
 @router.post("/recovery-requests", status_code=status.HTTP_202_ACCEPTED)
-def create_recovery_request(payload: RecoveryRequestCreate, db: Session = Depends(get_db)):
+def create_recovery_request(payload: RecoveryRequestCreate, client_request: Request, db: Session = Depends(get_db)):
+    _enforce_ip_rate_limit(db, client_request, "recovery", RECOVERY_IP_LIMIT)
     now = datetime.now(timezone.utc)
     user = db.query(User).filter(User.username == payload.username.strip()).with_for_update().first()
     # Generic response for missing users and incorrect phrases avoids confirming account existence.
