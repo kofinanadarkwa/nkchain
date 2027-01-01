@@ -79,7 +79,8 @@ class RequestBoundaryMiddleware:
         if scope.get("path", "").startswith("/"):
             first_segment = scope["path"].split("/", 2)[1] or "root"
             action = f"api:{method.lower()}:{first_segment}"
-            db = SessionLocal()
+            session_factory = getattr(scope.get("app").state, "session_factory", SessionLocal)
+            db = session_factory()
             try:
                 enforce_ip_rate_limit(db, request, action, self.ip_limit)
             except HTTPException as exc:
