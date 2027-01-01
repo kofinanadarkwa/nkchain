@@ -29,8 +29,7 @@ The migration chain currently includes:
 - 20270101_0009: transaction-header immutability, ledger TRUNCATE protection and deferred per-asset balancing enforcement.
 
 Some downgrade functions intentionally retain security/audit data. Revision
-20261227_0001 removes the ledger append-only trigger on downgrade. A downgrade
-can therefore weaken a financial control and is not a routine rollback.
+20261227_0001 removes the ledger-entry append-only trigger, and 20270101_0009 removes transaction immutability, TRUNCATE and per-asset balancing controls on downgrade. A downgrade therefore weakens financial controls and is not a routine rollback.
 
 ## 2. Preflight checks
 
