@@ -36,7 +36,8 @@ Administrator identity is separate from ledger ownership: a verified administrat
 - Debit increases an account balance; credit decreases it.
 - Every completed transaction balances debits and credits separately for each asset.
 - Each ledger entry has exactly one positive side: debit or credit.
-- Ledger entries and transaction headers are immutable after insertion; PostgreSQL rejects UPDATE, DELETE and TRUNCATE operations on ledger history.\n- Deferred PostgreSQL constraint triggers require completed transactions to contain entries and enforce debit/credit equality independently for every asset.
+- Ledger entries and transaction headers are immutable after insertion; PostgreSQL rejects UPDATE, DELETE and TRUNCATE operations on ledger history.
+- Deferred PostgreSQL constraint triggers require completed transactions to contain entries and enforce debit/credit equality independently for every asset.
 - New customer transfer and funding postings require an active registered asset and respect configured precision; reversals can compensate historical postings even after an asset is deactivated.
 - Customer transfers only involve USER accounts.
 - Account rows are locked in ascending ID order before spend checks.
