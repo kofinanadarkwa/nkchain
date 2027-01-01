@@ -144,6 +144,18 @@ def _guest_then_dashboard():
             render_menu = False
             if choice == "0":
                 return
+            if choice == "1":
+                registration_choice = _menu(
+                    "Create account",
+                    [
+                        ("1", "Create a normal user account"),
+                        ("0", "Back to welcome menu"),
+                    ],
+                )
+                if registration_choice == "0":
+                    continue
+                # Public self-registration always creates a normal customer.
+                choice = "1"
             if choice == "3":
                 recovery_choice = _menu(
                     "Account recovery",
