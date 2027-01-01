@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import delete
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
-from app.core.security import create_access_token, get_current_user, get_token_payload, hash_password, verify_password
+from app.core.security import create_access_token, get_current_user, get_token_payload, hash_password, hash_identifier, verify_password
 from app.database.connection import get_db
 from app.models.user import User
 from app.models.revoked_token import RevokedToken
@@ -98,7 +98,7 @@ def _enforce_ip_rate_limit(db: Session, request: Request, action: str, limit: in
     window_minute = (now.minute // IP_WINDOW_MINUTES) * IP_WINDOW_MINUTES
     window_start = now.replace(minute=window_minute, second=0, microsecond=0)
     client_ip = request.client.host if request.client else "unknown-client"
-    key_hash = _digest(f"{action}:{client_ip}")
+    key_hash = hash_identifier(f"{action}:{client_ip}")
     # Keep only two days of coarse counters so the security table does not grow forever.
     db.execute(delete(RateLimitBucket).where(RateLimitBucket.window_start < now - timedelta(days=2)))
     statement = pg_insert(RateLimitBucket).values(
