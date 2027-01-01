@@ -648,3 +648,53 @@ def test_locked_recipient_can_receive_transfer(client, db):
         "asset": "USDT", "amount": "10.00", "reference": "transfer-to-locked-recipient"
     })
     assert response.status_code == 200
+
+
+def test_transfer_reference_with_slash_is_retrievable_for_legacy_compatibility(client, db):
+    """Historical references containing slashes remain retrievable by participants."""
+    sender, receiver = prepare_transfer_accounts(
+        db=db,
+        alice_username="slash_reference_sender",
+        bob_username="slash_reference_receiver",
+    )
+    fund_account(
+        db=db,
+        account_id=sender.id,
+        asset="USDT",
+        amount=Decimal("20"),
+        reference="slash-reference-funding",
+    )
+    db.commit()
+
+    response = client.post("/transfers/", json={
+        "sender_account_id": sender.id,
+        "receiver_account_id": receiver.id,
+        "asset": "USDT",
+        "amount": "5.00",
+        "reference": "legacy/transfer/001",
+    })
+    assert response.status_code == 200
+
+    # A slash-bearing reference must still be resolved as one reference,
+    # rather than interpreted as multiple URL path segments.
+    from urllib.parse import quote
+    retrieved = client.get(f"/transfers/{quote('legacy/transfer/001', safe='')}")
+    assert retrieved.status_code == 200
+    assert retrieved.json()["reference"] == "legacy/transfer/001"
+
+
+def test_new_transfer_references_reject_path_separators(client, db):
+    """New references use URL-safe characters so their identity is unambiguous."""
+    sender, receiver = prepare_transfer_accounts(
+        db=db,
+        alice_username="invalid_reference_sender",
+        bob_username="invalid_reference_receiver",
+    )
+    response = client.post("/transfers/", json={
+        "sender_account_id": sender.id,
+        "receiver_account_id": receiver.id,
+        "asset": "USDT",
+        "amount": "1.00",
+        "reference": "new/reference/001",
+    })
+    assert response.status_code == 422
