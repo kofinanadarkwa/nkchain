@@ -4,7 +4,7 @@
 # Keep this module within its layer; cross-layer policy belongs at the owning boundary.
 
 """Public asset discovery and verified-administrator registry mutations."""
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Path, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.core.security import require_verified_admin
@@ -26,7 +26,7 @@ def get_assets(db: Session = Depends(get_db)):
 
 @router.get("/{symbol}", response_model=AssetResponse)
 # Looks up one asset by symbol and translates a missing-asset service error into HTTP 404. This keeps domain lookup behavior consistent at the API boundary.
-def get_asset(symbol: str, db: Session = Depends(get_db)):
+def get_asset(symbol: str = Path(min_length=1, max_length=20), db: Session = Depends(get_db)):
     try:
         return get_asset_by_symbol(db, symbol)
     except ValueError as exc:
