@@ -133,16 +133,21 @@ def _guest_then_dashboard():
                     receipt = submitted["receipt"]
                     console.print("[green]Recovery request submitted. Keep the private receipt safe; administrators cannot see it.[/green]")
                     console.print(f"Request ID: {request_id}")
-                    if Confirm.ask("Check the administrator's decision now?", default=True):
+                    state = api.recovery_status(request_id, receipt)
+                    while state.get("status") == "PENDING":
+                        _show(state, "Recovery request")
+                        if not Confirm.ask("Still pending. Check again?", default=True):
+                            break
                         state = api.recovery_status(request_id, receipt)
-                        _show({k:v for k,v in state.items() if k != "reset_token"}, "Recovery request")
-                        if state.get("reset_token"):
-                            new_password = Prompt.ask("New password", password=True)
-                            confirm = Prompt.ask("Confirm new password", password=True)
-                            api.complete_password_reset(state["reset_token"], new_password, confirm)
-                            console.print("[green]Password changed. Sign in with the new password.[/green]")
-                        elif state.get("status") == "APPROVED":
-                            console.print("[yellow]The one-time token was already delivered. If it was lost, submit a new request after the cooldown.[/yellow]")
+                    if state.get("reset_token"):
+                        new_password = Prompt.ask("New password", password=True)
+                        confirm = Prompt.ask("Confirm new password", password=True)
+                        api.complete_password_reset(state["reset_token"], new_password, confirm)
+                        console.print("[green]Password changed. Sign in with the new password.[/green]")
+                    elif state.get("status") == "REJECTED":
+                        console.print("[yellow]The administrator rejected this request. Contact NKChain support through an approved channel.[/yellow]")
+                    elif state.get("status") == "APPROVED":
+                        console.print("[yellow]The one-time token was already delivered. If it was lost, submit a new request after the cooldown.[/yellow]")
                 except (APIError, RuntimeError, ValueError) as exc:
                     console.print(f"[red]{exc}[/red]")
                 continue
