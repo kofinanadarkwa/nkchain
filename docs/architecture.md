@@ -436,6 +436,10 @@ flowchart TD
     SESSION -->|No| GUEST["Welcome menu"]
     GUEST --> REGISTER["Create profile"]
     GUEST --> LOGIN["Sign in"]
+    GUEST --> RECOVERY["Existing account"]
+    RECOVERY --> RECOVER["Recover password"]
+    RECOVERY --> STATUS["Check password reset request"]
+    RECOVERY -->|Back| GUEST
     GUEST --> ABOUT["About NKChain"]
     GUEST --> EXIT([Exit])
     REGISTER --> GUEST
