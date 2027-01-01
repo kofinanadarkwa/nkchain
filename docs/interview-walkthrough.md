@@ -212,8 +212,18 @@ Neither lock replaces the unique constraints or the ledger's balance checks.
 - **Unique transaction reference:** prevents duplicate transaction identity.
 - **Unique nullable reversal_of_id:** permits at most one reversal per
   original transaction.
-- **Append-only trigger:** blocks mutation of ledger entries at the database
-  layer; corrections are new compensating transactions.
+- **Database-enforced ledger immutability:** PostgreSQL rejects UPDATE and
+  DELETE on transaction headers and ledger entries, and rejects TRUNCATE on
+  both ledger tables. Corrections are new compensating transactions.
+- **Deferred constraint triggers:** validate the final transaction state at
+  commit, requiring completed transactions to contain entries and each asset
+  to balance independently. This protects the ledger even if a caller bypasses
+  the API and service-layer balance check.
+- **Immutable idempotency metadata:** transfer and funding request fingerprints
+  are inserted with the transaction header, so no later header UPDATE is
+  needed.
+- **Migration preflight:** revision 0009 checks historical transactions before
+  installing the new guards and stops if existing records need reconciliation.
 - **Indexes:** support account/asset balance aggregation and common lookup
   paths.
 - **Alembic:** applies explicit schema revisions. Application startup only
