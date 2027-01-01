@@ -449,7 +449,7 @@ the protection in an isolated database.
 
 Use a disposable database and test users only. Do not use real passwords or recovery phrases in screenshots, terminal recordings or interview demonstrations.
 
-1. Register a customer and create a long, unique recovery phrase (at least 20 characters). Explain that PostgreSQL stores only its password-hash representation.
+1. Register a customer and create a long, unique recovery phrase (at least 10 characters). Explain that PostgreSQL stores only its password-hash representation.
 2. Sign out, open **Account recovery** from the welcome menu, and choose **Submit password recovery request**.
 3. Submit the username and correct phrase. Show the request ID and explain that the private receipt is returned only to the requester.
 4. Sign in as a verified administrator in a separate terminal. Open Password recovery requests. Show that the administrator sees the request ID, username, status and timestamps—but no recovery phrase, receipt, password or reset token.
