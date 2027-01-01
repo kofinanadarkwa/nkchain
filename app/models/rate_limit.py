@@ -15,5 +15,5 @@ class RateLimitBucket(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     action: Mapped[str] = mapped_column(String(40), nullable=False)
     key_hash: Mapped[str] = mapped_column(String(64), nullable=False)
-    window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
     request_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
