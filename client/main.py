@@ -447,8 +447,7 @@ def main():
         else:
             _guest_then_dashboard()
     except KeyboardInterrupt:
-        console.print("
-[yellow]Session interrupted.[/yellow]")
+        console.print("\n[yellow]Session interrupted.[/yellow]")
 
 
 if __name__ == "__main__":
