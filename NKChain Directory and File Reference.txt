@@ -49,9 +49,11 @@ How I built this project.txt
     or milestones change.
 
 funding_smoke_test.py
-    Legacy development smoke helper for the internal EXTERNAL_FUNDING service.
-    Why it matters: remains a low-level test utility; the supported operator
-    workflow is now the verified-admin funding menu and API.
+    Development-only low-level smoke helper for the internal funding service.
+    Why it matters: fail-closed guard requires DATABASE_URL=nkchain_demo,
+    NKCHAIN_ENV=development, explicit opt-in and interactive DB confirmation.
+    It also verifies PostgreSQL's actual connected database before posting.
+    The supported administrator workflow remains the interactive funding menu.
 
 NKChain Directory and File Reference.txt
     This document.
@@ -382,9 +384,10 @@ scripts/test_legacy_migration.py
     in nkchain_legacy_test.
 
 funding_smoke_test.py
-    Exercises the internal funding service path in a development environment.
-    Why it matters: provides a focused smoke test without representing funding
-    as a public API or production payment integration.
+    Exercises the internal funding service only against the dedicated nkchain_demo database.
+    Why it matters: requires explicit development markers, opt-in and database
+    confirmation, then verifies the server-reported database identity. It
+    cannot target the application or test database.
 
 AUTOMATED TESTS — tests/
 ------------------------
