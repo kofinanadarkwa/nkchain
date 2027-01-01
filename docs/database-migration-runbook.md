@@ -22,6 +22,8 @@ The migration chain currently includes:
 - 20261227_0002: audit log and revoked-token tables.
 - 20261227_0003: compatibility mapping from legacy is_admin to role.
 - 20261228_0004: per-user token_version for session invalidation.
+- 20270101_0005: hashed recovery phrases, login/recovery lockout state and password-reset requests.
+- 20270101_0006: persistent PostgreSQL IP rate-limit buckets.
 
 Some downgrade functions intentionally retain security/audit data. Revision
 20261227_0001 removes the ledger append-only trigger on downgrade. A downgrade
@@ -108,7 +110,8 @@ Validate at minimum:
   values remain unchanged.
 - Sampled transactions remain balanced per asset.
 - audit_logs and revoked_tokens and their expected indexes exist.
-- password_hash, role, is_verified and token_version columns exist on users.
+- password_hash, role, is_verified, token_version, reset_phrase_hash, failed_login_attempts, locked_until, recovery_phrase_failures and recovery_phrase_locked_until columns exist on users.
+- password_reset_requests and rate_limit_buckets exist.
 - request_hash and reversal_of_id columns and the unique reversal constraint
   exist on ledger_transactions.
 - The ledger append-only trigger is enabled and rejects UPDATE and DELETE.
