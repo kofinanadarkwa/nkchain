@@ -61,7 +61,7 @@ SQLAlchemy models describe persisted entities. PostgreSQL constraints provide a 
 
 ## 4. Identity, sessions and permissions
 
-Registration creates an unverified customer identity and requires a confirmed recovery phrase of at least 20 characters. A verified administrator can list users, change verification state, and approve or reject phrase-verified password-recovery requests. Administrators cannot provision customer passwords through the application. Public registration does not grant administrator privileges.
+Registration creates an unverified customer identity and requires a confirmed recovery phrase of at least 10 characters. A verified administrator can list users, change verification state, and approve or reject phrase-verified password-recovery requests. Administrators cannot provision customer passwords through the application. Public registration does not grant administrator privileges.
 
 Passwords and recovery phrases are stored only as pwdlib password hashes; plaintext credentials are not persisted. Authentication returns a short-lived signed bearer token. The token includes a subject, role snapshot, unique token identifier (jti), issue/expiry times and the user's token version. Four consecutive incorrect login passwords trigger a 30-minute lock on new login attempts.
 
@@ -307,7 +307,7 @@ The health endpoint is a simple application response; it is not a complete depen
 
 ### Registration
 
-Every new user must supply a password of at least 12 characters, a recovery phrase of at least 20 characters, and confirmation of the recovery phrase. Existing users can enroll a phrase from Profile and security after confirming their current password; the update invalidates their existing sessions. Use a long, unique multi-word phrase. Store it somewhere private and durable. NKChain stores only a slow hash. Administrators cannot retrieve or reset the phrase.
+Every new user must supply a password of at least 12 characters, a recovery phrase of at least 10 characters, and confirmation of the recovery phrase. Existing users can enroll a phrase from Profile and security after confirming their current password; the update invalidates their existing sessions. Use a long, unique multi-word phrase. Store it somewhere private and durable. NKChain stores only a slow hash. Administrators cannot retrieve or reset the phrase.
 
 ### Requesting a reset
 
