@@ -50,13 +50,13 @@ class TransferResponse(BaseModel):
 
 
 # Validates the caller-supplied unique reference for a compensating transaction. Requiring a separate reference makes the reversal independently traceable and retryable.
-class ReversalCreate(BaseModel):
+class ReversalCreate(StrictRequestModel):
     reference: str = Field(min_length=1, max_length=100)
 
     @field_validator("reference")
     @classmethod
     def normalize_reference(cls, value: str) -> str:
         value = value.strip()
-        if not value:
-            raise ValueError("Reversal reference cannot be empty")
+        if not value or any(ord(char) < 32 or ord(char) == 127 for char in value):
+            raise ValueError("Reversal reference must be non-empty and contain no control characters")
         return value
