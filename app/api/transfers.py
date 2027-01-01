@@ -76,7 +76,7 @@ def list_transactions(limit: int = Query(default=100, ge=1, le=500),
             for row in rows]
 
 
-@router.get("/{reference}")
+@router.get("/{reference:path}")
 # Returns a transaction header and its ordered ledger postings only after participant authorization. It hides internal system-account IDs and serializes exact decimal values as strings to avoid precision loss.
 def get_transfer(reference: str = Path(min_length=1, max_length=100), db: Session = Depends(get_db),
                  user: User = Depends(require_verified_user)):
