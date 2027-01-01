@@ -67,7 +67,20 @@ def test_admin_approval_delivers_single_use_reset_token_privately(client, db, au
     second_delivery = client.get(f"/auth/recovery-requests/{body['request_id']}/status",
         params={"receipt":body["receipt"]})
     assert second_delivery.json()["reset_token"] != token
+    stale_token = token
     token = second_delivery.json()["reset_token"]
+    stale = client.post("/auth/password-reset", json={"reset_token":stale_token,
+        "new_password":"replacement-password-456", "password_confirmation":"replacement-password-456"})
+    assert stale.status_code == 400
+    reset_request = db.query(PasswordResetRequest).filter_by(id=body["request_id"]).one()
+    reset_request.reset_token_expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+    db.commit()
+    expired = client.post("/auth/password-reset", json={"reset_token":token,
+        "new_password":"replacement-password-456", "password_confirmation":"replacement-password-456"})
+    assert expired.status_code == 400
+    refreshed_delivery = client.get(f"/auth/recovery-requests/{body['request_id']}/status",
+        params={"receipt":body["receipt"]})
+    token = refreshed_delivery.json()["reset_token"]
     old_token = create_access_token(customer)
     changed = client.post("/auth/password-reset", json={"reset_token":token,
         "new_password":"replacement-password-456", "password_confirmation":"replacement-password-456"})
@@ -150,5 +163,37 @@ def test_registration_ip_rate_limit(client):
         "password":"registration-password-123",
         "reset_phrase":PHRASE,
         "reset_phrase_confirmation":PHRASE,
+    })
+    assert blocked.status_code == 429
+
+def test_wrong_recovery_phrase_does_not_create_a_request(client, db):
+    user = User(username="wrong_phrase_user", reset_phrase_hash=hash_password(PHRASE))
+    db.add(user); db.commit()
+    response = client.post("/auth/recovery-requests", json={
+        "username":user.username, "reset_phrase":"incorrect phrase supplied here"
+    })
+    assert response.status_code == 202
+    assert "request_id" not in response.json()
+    assert db.query(PasswordResetRequest).filter_by(user_id=user.id).count() == 0
+
+def test_unverified_customer_cannot_review_password_recovery_requests(client, db, auth_headers):
+    customer = User(username="not_an_admin_reviewer", role="CUSTOMER", is_verified=True)
+    db.add(customer); db.commit(); db.refresh(customer)
+    app.dependency_overrides.pop(get_current_user, None)
+    response = client.get("/admin/password-reset-requests", headers=auth_headers(customer))
+    assert response.status_code == 403
+
+def test_five_failed_recovery_phrase_checks_trigger_phrase_lockout(client, db):
+    user = User(username="phrase_lockout_user", reset_phrase_hash=hash_password(PHRASE))
+    db.add(user); db.commit(); db.refresh(user)
+    for _ in range(5):
+        response = client.post("/auth/recovery-requests", json={
+            "username":user.username, "reset_phrase":"incorrect recovery phrase"
+        })
+        assert response.status_code == 202
+    db.refresh(user)
+    assert user.recovery_phrase_locked_until is not None
+    blocked = client.post("/auth/recovery-requests", json={
+        "username":user.username, "reset_phrase":PHRASE
     })
     assert blocked.status_code == 429
