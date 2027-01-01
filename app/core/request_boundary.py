@@ -39,13 +39,6 @@ class RequestBoundaryMiddleware:
                 await self._reject(send, 400, "Invalid Content-Length")
                 return
 
-        if method in {"POST", "PUT", "PATCH"} and (content_length or headers.get(b"transfer-encoding")):
-            content_type = headers.get(b"content-type", b"").split(b";", 1)[0].strip().lower()
-            if content_type != b"application/json":
-                await self._reject(send, 415, "Content-Type must be application/json")
-                logger.warning("security.request_rejected", extra={"reason": "unsupported_content_type", "path": scope.get("path")})
-                return
-
         # Compressed request bodies are unnecessary for this small JSON API and
         # complicate safe size accounting (decompression bombs).
         content_encoding = headers.get(b"content-encoding", b"identity").lower()
@@ -66,6 +59,13 @@ class RequestBoundaryMiddleware:
                     logger.warning("security.request_rejected", extra={"reason": "body_too_large", "path": scope.get("path")})
                     return
                 more_body = message.get("more_body", False)
+
+        if body and method in {"POST", "PUT", "PATCH"}:
+            content_type = headers.get(b"content-type", b"").split(b";", 1)[0].strip().lower()
+            if content_type != b"application/json":
+                await self._reject(send, 415, "Content-Type must be application/json")
+                logger.warning("security.request_rejected", extra={"reason": "unsupported_content_type", "path": scope.get("path")})
+                return
 
         sent = False
         async def replay() -> Message:
