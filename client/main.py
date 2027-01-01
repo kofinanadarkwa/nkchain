@@ -133,30 +133,29 @@ def _guest_then_dashboard():
                 "Welcome to NKChain",
                 [
                     ("1", "Create profile"),
-                    ("2", "Existing account"),
-                    ("3", "About"),
+                    ("2", "Sign in"),
+                    ("3", "Existing account"),
+                    ("4", "About"),
                     ("0", "Exit"),
                 ],
                 render=render_menu,
             )
             render_menu = False
             if choice == "0": return
-            if choice == "2":
+            if choice == "3":
                 account_choice = _menu(
                     "Existing account",
                     [
-                        ("1", "Sign in"),
-                        ("2", "Recover password"),
-                        ("3", "Check password reset request"),
+                        ("1", "Recover password"),
+                        ("2", "Check password reset request"),
                         ("0", "Back to welcome"),
                     ],
                 )
                 if account_choice == "0":
                     continue
-                # Map the account submenu selection onto the existing handlers
-                # so authentication and recovery behavior remain unchanged.
-                choice = {"1": "2", "2": "4", "3": "5"}[account_choice]
-            if choice == "3":
+                # Map recovery submenu selections to the existing recovery handlers.
+                choice = {"1": "4", "2": "5"}[account_choice]
+            if choice == "4":
                 _show("Balances are derived from double-entry ledger postings. Transfers are atomic and use stable idempotency references.", "About NKChain")
                 continue
             if choice == "5":
